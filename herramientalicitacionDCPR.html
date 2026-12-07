@@ -218,6 +218,26 @@ tfoot td{position:sticky;bottom:0;background:#F0F3F7;font-weight:700;padding:8px
 .paso.clicable:hover .p-cab h4{text-decoration-color:var(--azul-linea);}
 
 /* Resumen del flujo de trabajo */
+/* --- Bloques de la sección de la Unidad de Fomento --- */
+.sub-bloque{margin-top:14px;padding:13px 14px;border:1px solid var(--linea);
+  border-left:3px solid var(--azul-medio);background:#F7F8FA;border-radius:3px;}
+.sb-titulo{font-size:12px;font-weight:700;color:var(--azul-profundo);letter-spacing:.01em;margin-bottom:7px;}
+.lista-fuentes{margin:0 0 11px 17px;padding:0;font-size:12px;line-height:1.55;color:var(--texto-sec);}
+.lista-fuentes li{margin-bottom:4px;}
+.lista-fuentes b{color:var(--texto);}
+.campo.ancho{min-width:260px;flex:1 1 260px;}
+.sub-bloque .campo{min-width:200px;flex:1 1 200px;}
+.sub-bloque .campo input,.sub-bloque .campo select{width:100%;box-sizing:border-box;}
+.casilla-linea{display:flex;align-items:center;gap:8px;margin:4px 0 8px;font-size:12px;color:var(--texto-sec);cursor:pointer;}
+.casilla-linea input{margin:0;}
+#ufPegado{width:100%;box-sizing:border-box;margin-top:9px;padding:9px 10px;border:1px solid var(--linea);
+  border-radius:3px;font-family:'IBM Plex Mono',monospace;font-size:11px;line-height:1.5;
+  background:var(--superficie);color:var(--texto);resize:vertical;}
+#ufPegado:focus{outline:none;border-color:var(--azul-medio);}
+a.btn-download{display:inline-flex;align-items:center;text-decoration:none;}
+.btn-link{background:none;border:none;padding:0;margin:0;font:inherit;color:var(--azul-medio);
+  text-decoration:underline;cursor:pointer;}
+.btn-link:hover{opacity:.75;}
 .flujo{background:var(--superficie);border:1px solid var(--linea);border-radius:10px;padding:18px 20px;margin-bottom:14px;}
 .flujo-titulo{font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
   color:var(--rojo);margin-bottom:14px;}
@@ -235,6 +255,8 @@ ul.campos{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,mi
 ul.campos li{font-size:12.2px;color:var(--texto);padding-left:14px;position:relative;}
 ul.campos li::before{content:"·";position:absolute;left:4px;color:var(--rojo);font-weight:700;}
 ul.campos .oblig{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--rojo);text-transform:uppercase;letter-spacing:.04em;}
+ul.campos .refer{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--texto-sec);text-transform:uppercase;letter-spacing:.04em;}
+.c-ref{display:block;margin-top:2px;font-size:10.5px;color:var(--texto-sec);line-height:1.35;}
 
 /* Lista desplegable de comunas con factor de acceso */
 .desplegable{margin-top:12px;border-top:1px solid var(--linea);padding-top:10px;}
@@ -421,6 +443,23 @@ function provinciaDeComuna(comuna){
 }
 
 /* RUT con guion y dígito verificador: 12345678-9. */
+/* RUT con guion y dígito verificador.
+   El panel trae el cuerpo y el DV en columnas separadas: se concatenan con un
+   guion. Si el RUT ya viene con guion, se respeta tal cual y se ignora la
+   columna de DV; si no hay columna de DV, se asume que el último carácter lo es. */
+function rutConDV(rutValor, dvValor){
+  var r = String(rutValor === null || rutValor === undefined ? "" : rutValor).trim();
+  var d = String(dvValor === null || dvValor === undefined ? "" : dvValor)
+            .replace(/[^0-9kK]/g, "").toUpperCase();
+  if(!r) return d ? "-" + d : "";
+  if(r.indexOf("-") > -1) return formatearRut(r);
+  if(d){
+    var cuerpo = r.replace(/[^0-9]/g, "");
+    return cuerpo ? cuerpo + "-" + d : "-" + d;
+  }
+  return formatearRut(r);
+}
+
 function formatearRut(valor){
   var t = String(valor === null || valor === undefined ? "" : valor).trim();
   if(!t) return "";
@@ -433,16 +472,19 @@ function formatearRut(valor){
 var CAMPOS = [
   {clave:"folio",       titulo:"Folio / N° expediente",    pistas:["FOLIO","N°_EXPEDIENTE","N EXPEDIENTE","N° EXPEDIENTE","NUMERO EXPEDIENTE","EXPEDIENTE","N FOLIO","NUMERO FOLIO"], obligatorio:true},
   {clave:"solicitante", titulo:"Solicitante",             pistas:["SOLICITANTE","NOMBRE"], obligatorio:false},
-  {clave:"rut",         titulo:"RUT",                     pistas:["RUT","R.U.T"], obligatorio:false},
+  {clave:"rut",         titulo:"RUT (cuerpo, sin dígito verificador)", pistas:["RUT","R.U.T","N RUT","NUMERO RUT"], obligatorio:false},
+  {clave:"dv",          titulo:"DV · dígito verificador",  pistas:["DV","D.V","DIGITO VERIFICADOR","DIGITO VERIF","DIG VERIFICADOR","DIGITO"], obligatorio:false},
   {clave:"comuna",      titulo:"Comuna",                  pistas:["COMUNA"], obligatorio:false},
   {clave:"fecha",       titulo:"Fecha de ingreso",        pistas:["FECHA INGRESO","FECHA DE INGRESO","F INGRESO","FECHA"], obligatorio:true},
-  {clave:"fuente",      titulo:"Fuente de financiamiento",pistas:["FUENTE FINANCIAMIENTO","FUENTE DE FINANCIAMIENTO","FINANCIAMIENTO","FUENTE"], obligatorio:true},
+  /* La fuente y el saldo del panel son solo de referencia: el dato que rige
+     el cálculo es el de la planilla de casos a licitar. */
+  {clave:"fuente",      titulo:"Fuente de financiamiento",pistas:["FUENTE FINANCIAMIENTO","FUENTE DE FINANCIAMIENTO","FINANCIAMIENTO","FUENTE"], obligatorio:false, referencial:true},
   {clave:"superficie",  titulo:"Valor factor superficie", pistas:["FACTOR DE SUPERFICIE","FACTOR SUPERFICIE","SUPERFICIE"], obligatorio:false},
   {clave:"acceso",      titulo:"Valor factor acceso",     pistas:["FACTOR DE ACCESO","FACTOR ACCESO","ACCESO"], obligatorio:false},
   {clave:"montoCaso",   titulo:"Monto caso / costo_caso",  pistas:["MONTO CASO","MONTO DEL CASO","COSTO_CASO"], obligatorio:false},
   {clave:"costoAPagar", titulo:"Costo a pagar",           pistas:["COSTO_A_PAGAR","COSTO A PAGAR","COSTO PAGAR"], obligatorio:false},
   {clave:"zona",        titulo:"Urbano o rural / tipo_inmueble", pistas:["TIPO_INMUEBLE","TIPO INMUEBLE","URBANO/RURAL","URBANO RURAL","ZONA","TIPO DE PREDIO","URBANO","RURALIDAD"], obligatorio:false},
-  {clave:"saldoSigfe",  titulo:"Saldo SIGFE",             pistas:["SALDO SIGFE","SIGFE","SALDO"], obligatorio:false}
+  {clave:"saldoSigfe",  titulo:"Saldo SIGFE",             pistas:["SALDO SIGFE","SIGFE","SALDO"], obligatorio:false, referencial:true}
 ];
 
 /* ------------------------------------------------------------------
@@ -465,6 +507,9 @@ var estado = {
   padronFecha: "",
   destinoCarga: "casos",  // a dónde van las filas del archivo que se está leyendo
   saldosCargados: false,  // se marca al incorporar los saldos SIGFE
+  permitirExterno: false, // autoriza consultar un servicio no oficial de UF
+  ufFuente: "",           // de dónde vino la última actualización de la serie
+  ufActualizada: "",      // cuándo se actualizó
   /* Etapas que se incluyen en el valor unitario (resuelvo 2° de la Res. 700). */
   componentes: {tecnica:true, publicacion:false, fijo:false, inscripcion:false},
   costoFijoItem: "",      // gasto al que corresponde el costo fijo
@@ -474,10 +519,12 @@ var estado = {
   encabezados: [],
   filasCrudas: []
 };
-var seccionActual = "datos";
+var seccionActual = "flujo";
 var filtro = {fuente:"todas", comuna:"todas", texto:""};
 var graficos = {};
 var CLAVE_LOCAL = "dcpr_licitacion_v2";
+/* Tarjeta de sesión de trabajo: oculta por ahora. */
+var MOSTRAR_SESION = false;
 /* Con paneles de decenas de miles de expedientes no se dibujan todas las filas:
    el navegador se bloquearía. Se muestran las primeras y se avisa. */
 var TOPE_FILAS_DETALLE = 500;
@@ -485,18 +532,19 @@ var TOPE_FILAS_ALERTAS = 300;
 var TOPE_USAR_TODO = 5000;
 
 var SECCIONES = [
-  {id:"datos",         n:"A", grupo:"Carga",       titulo:"Carga de archivos"},
-  {id:"alertas",       n:"B", grupo:"Cálculo",     titulo:"Alertas de financiamiento"},
-  {id:"financiamiento",n:"C", grupo:"Cálculo",     titulo:"Recursos por fuente"},
-  {id:"detalle",       n:"D", grupo:"Cálculo",     titulo:"Detalle y exportación"},
-  {id:"mapa",          n:"E", grupo:"Análisis",    titulo:"Mapa comunal"},
-  {id:"relato",        n:"F", grupo:"Análisis",    titulo:"Relato territorial"},
-  {id:"etapas",        n:"G", grupo:"Parámetros",  titulo:"Etapas y factores"},
-  {id:"costos",        n:"H", grupo:"Parámetros",  titulo:"Costos Res. Ex. N° 700"},
-  {id:"uf",            n:"I", grupo:"Parámetros",  titulo:"Unidad de Fomento"}
+  {id:"flujo",         n:"A", grupo:"Inicio",      titulo:"Flujo de trabajo"},
+  {id:"datos",         n:"B", grupo:"Carga",       titulo:"Carga de archivos"},
+  {id:"alertas",       n:"C", grupo:"Cálculo",     titulo:"Alertas de financiamiento"},
+  {id:"financiamiento",n:"D", grupo:"Cálculo",     titulo:"Recursos por fuente"},
+  {id:"detalle",       n:"E", grupo:"Cálculo",     titulo:"Detalle y exportación"},
+  {id:"mapa",          n:"F", grupo:"Análisis",    titulo:"Mapa comunal"},
+  {id:"relato",        n:"G", grupo:"Análisis",    titulo:"Relato territorial"},
+  {id:"etapas",        n:"H", grupo:"Parámetros",  titulo:"Etapas y factores"},
+  {id:"costos",        n:"I", grupo:"Parámetros",  titulo:"Costos Res. Ex. N° 700"},
+  {id:"uf",            n:"J", grupo:"Parámetros",  titulo:"Unidad de Fomento"}
 ];
 /* Secciones que funcionan sin casos cargados. */
-var SIN_DATOS_OK = ["datos","etapas","costos","uf"];
+var SIN_DATOS_OK = ["flujo","datos","etapas","costos","uf"];
 
 /* ------------------------------------------------------------------
    3. UTILIDADES
@@ -1014,6 +1062,7 @@ function armarCasos(){
       folio: folio === null ? "" : String(folio).trim(),
       solicitante: String(valor(f,"solicitante") || "").trim(),
       rut: String(valor(f,"rut") || "").trim(),
+      dv: String(valor(f,"dv") === null || valor(f,"dv") === undefined ? "" : valor(f,"dv")).trim(),
       comuna: String(valor(f,"comuna") || "").trim(),
       fecha: claveFecha(fecha),
       fuente: String(valor(f,"fuente") || "").trim(),
@@ -1072,7 +1121,7 @@ function armarCasos(){
       estado.region = det.region;
       estado.mensajesCarga.push("Región determinada a partir de las comunas: " + det.region + ".");
     }
-    if(ajenas) estado.mensajesCarga.push(ajenas + (ajenas === 1 ? " caso pertenece" : " casos pertenecen") + " a otra región: revíselos en la sección B.");
+    if(ajenas) estado.mensajesCarga.push(ajenas + (ajenas === 1 ? " caso pertenece" : " casos pertenecen") + " a otra región: revíselos en la sección C.");
   }
   filtro = {fuente:"todas", comuna:"todas", texto:""};
   recalcular();
@@ -1151,7 +1200,7 @@ function procesarArchivoSeleccion(archivo){
         if(folio === null || folio === undefined || String(folio).trim() === "") continue;
         var clave = normalizar(folio);
         if(clave.indexOf("FOLIO") > -1 || clave.indexOf("EXPEDIENTE") > -1) continue;
-        /* Los repetidos también se cargan: así quedan visibles en la sección B,
+        /* Los repetidos también se cargan: así quedan visibles en la sección C,
            donde se corrigen o se eliminan. Se marcan con alerta de folio repetido. */
         if(vistos[clave]){ repetidos++; duplicados.push(String(folio).trim()); }
         vistos[clave] = true;
@@ -1208,7 +1257,7 @@ function procesarArchivoSeleccion(archivo){
         var regionesSel = Object.keys(detSel.conteo);
         if(estado.regionManual && detSel.region !== estado.region){
           avisoRegion = " Atención: las comunas corresponden a " + detSel.region +
-            " y la región elegida a mano es " + estado.region + "; revise la sección C.";
+            " y la región elegida a mano es " + estado.region + "; revise la sección D.";
         }else if(!estado.regionManual && detSel.region !== estado.region){
           estado.region = detSel.region;
           avisoRegion = " Región del cálculo: " + detSel.region + ", determinada por las comunas de los casos.";
@@ -1230,10 +1279,11 @@ function procesarArchivoSeleccion(archivo){
         (cConvenio > -1 ? " Se identificó el convenio de cada expediente." : "") +
         (cFuente > -1
           ? " La fuente de financiamiento se tomó de la lista." +
-            (fuentesDistintas ? " En " + fmt(fuentesDistintas) + (fuentesDistintas === 1 ? " caso difiere" : " casos difiere") + " de la registrada en el panel." : "")
-          : " La lista no traía fuente de financiamiento: se conservó la del panel.") +
+            (fuentesDistintas ? " En " + fmt(fuentesDistintas) + (fuentesDistintas === 1 ? " caso difiere" : " casos difiere") +
+              " del valor referencial del panel; rige el de la lista." : "")
+          : " ATENCIÓN: la lista no traía columna de fuente de financiamiento. Se arrastró la del panel, que es solo referencial: verifíquela caso a caso en la sección C antes de licitar.") +
         (repetidos ? " ATENCIÓN: " + fmt(repetidos) + (repetidos === 1 ? " folio viene repetido" : " folios vienen repetidos") +
-          " y quedaron marcados en la sección B para corregirlos o eliminarlos." : "") +
+          " y quedaron marcados en la sección C para corregirlos o eliminarlos." : "") +
         (rescatados ? " " + fmt(rescatados) + (rescatados === 1 ? " folio calzó" : " folios calzaron") + " ignorando ceros o separadores." : "") +
         (sinCoincidencia.length ? " ATENCIÓN: " + fmt(sinCoincidencia.length) +
           (sinCoincidencia.length === 1 ? " folio no está en el panel y quedó fuera del cálculo." : " folios no están en el panel y quedaron fuera del cálculo.") +
@@ -1339,6 +1389,7 @@ function casoDesdePendiente(p){
     folio: String(p.folio).trim(),
     solicitante: p.solicitante || "",
     rut: p.rut || "",
+    dv: p.dv || "",
     comuna: p.comuna || "",
     fecha: claveFecha(p.fecha),
     fuente: p.fuente || "",
@@ -1505,7 +1556,9 @@ function guardarLocal(){
       costoFijoItem:estado.costoFijoItem, costoFijoMonto:estado.costoFijoMonto,
       padronArchivo:estado.padronArchivo, padronFecha:estado.padronFecha, foliosDuplicados:estado.foliosDuplicados,
       regionManual:estado.regionManual, foliosSinPanel:estado.foliosSinPanel,
-      saldosCargados:estado.saldosCargados, guardado:new Date().toISOString()
+      saldosCargados:estado.saldosCargados,
+      permitirExterno:estado.permitirExterno, ufFuente:estado.ufFuente, ufActualizada:estado.ufActualizada,
+      guardado:new Date().toISOString()
     }));
     ultimoGuardado = Date.now();
     guardadoConError = false;
@@ -1518,12 +1571,16 @@ function cargarLocal(){
     if(!d) return false;
     estado.casos = d.casos || [];
     estado.uf = d.uf || {};
+    estado.permitirExterno = d.permitirExterno === true;
+    estado.ufFuente = d.ufFuente || "";
+    estado.ufActualizada = d.ufActualizada || "";
     estado.region = d.region || estado.region;
     estado.modoFactores = d.modoFactores || "panel";
     estado.nombreArchivo = d.nombreArchivo || "";
     estado.utm = d.utm || 0;
     estado.fuentesValidas = d.fuentesValidas || [];
     if(d.componentes) estado.componentes = d.componentes;
+    normalizarComponentes();
     estado.costoFijoItem = d.costoFijoItem || "";
     estado.costoFijoMonto = d.costoFijoMonto || 0;
     estado.padronArchivo = d.padronArchivo || "";
@@ -1584,6 +1641,7 @@ function cargarSesionArchivo(archivo){
       estado.regionManual = !!d.regionManual;
       estado.modoFactores = d.modoFactores || "panel";
       if(d.componentes) estado.componentes = d.componentes;
+      normalizarComponentes();
       estado.costoFijoItem = d.costoFijoItem || "";
       estado.costoFijoMonto = d.costoFijoMonto || 0;
       estado.utm = d.utm || 0;
@@ -1630,6 +1688,11 @@ function borrarDatosCargados(){
 /* Deja la herramienta exactamente como al abrirla por primera vez:
    no queda rastro del cálculo anterior ni en memoria ni en el navegador. */
 function borrarTodo(){
+  /* La serie de UF es un parámetro, no un dato del cálculo: cuesta
+     reunirla y la red institucional puede bloquear su descarga, así
+     que se conserva. Lo demás se borra por completo. */
+  var ufConservada = estado.uf, fuenteConservada = estado.ufFuente, cuandoConservada = estado.ufActualizada;
+  var utmConservada = estado.utm;
   try{ localStorage.removeItem(CLAVE_LOCAL); }catch(e){}
   estado.casos = [];
   estado.padron = [];
@@ -1641,8 +1704,10 @@ function borrarTodo(){
   estado.encabezados = [];
   estado.filasCrudas = [];
   estado.destinoCarga = "casos";
-  estado.uf = {};
-  estado.utm = 0;
+  estado.uf = ufConservada || {};
+  estado.ufFuente = fuenteConservada || "";
+  estado.ufActualizada = cuandoConservada || "";
+  estado.utm = utmConservada || 0;
   estado.geo = null;
   estado.fuentesValidas = [];
   estado.saldosCargados = false;
@@ -1661,7 +1726,7 @@ function borrarTodo(){
   ultimoGuardado = null;
   guardadoConError = false;
   filtro = {fuente:"todas", comuna:"todas", texto:""};
-  seccionActual = "datos";
+  seccionActual = "flujo";
   estado.mensajesCarga = ["Se eliminó todo: panel, casos a licitar, saldos, serie UF, UTM y parámetros. La herramienta quedó como al abrirla por primera vez."];
   poblarFiltros();
   render();
@@ -1794,7 +1859,7 @@ function tablaHTML(encabezados, filas, filaTotal){
 }
 function sinDatos(mensaje){
   return '<div class="note-card aviso">' + mensaje +
-    " Todo lo que se calcula y se muestra proviene del archivo <b>Casos a licitar</b>: cárguelo en <b>A · Carga de archivos</b>." +
+    " Todo lo que se calcula y se muestra proviene del archivo <b>Casos a licitar</b>: cárguelo en <b>B · Carga de archivos</b>." +
     (estado.padron.length ? "" : " Antes debe estar cargado el panel de casos en proceso, que aporta los datos de cada expediente.") + "</div>";
 }
 
@@ -1803,7 +1868,7 @@ function sinDatos(mensaje){
    ------------------------------------------------------------------ */
 var PANELES = {};
 
-/* --- A · Carga de archivos --- */
+/* --- B · Carga de archivos --- */
 /* Resumen del flujo de trabajo, en reemplazo de los indicadores:
    qué se extrae del panel, qué se pide al analista y qué se revisa después. */
 /* Detalle del costo fijo: a qué ítem corresponde y cuánto vale en pesos.
@@ -1828,7 +1893,7 @@ function bloqueCostoFijo(){
       "</span>" +
     "</div>" +
     (sobre ? '<div class="note-card alerta" style="margin-top:12px"><b>El monto declarado supera las ' + fmtUF(r.fijo) + " UF que fija la Res. Ex. N° 700 en " + fmt(sobre) +
-      (sobre === 1 ? " caso" : " casos") + ".</b> El tope se calcula con la UF del día de ingreso de cada expediente, por lo que varía entre casos. Revíselos en la sección B.</div>" : "") +
+      (sobre === 1 ? " caso" : " casos") + ".</b> El tope se calcula con la UF del día de ingreso de cada expediente, por lo que varía entre casos. Revíselos en la sección C.</div>" : "") +
     "</div>";
 }
 
@@ -1977,11 +2042,31 @@ function conectarZonaArchivo(id, alRecibir){
   });
 }
 
-/* Casilla de una etapa valorizable. */
+/* Opción de etapa valorizable. La licitación valoriza una sola etapa, así que
+   las cuatro opciones son excluyentes: se usan botones de opción, no casillas. */
+var COMPONENTES_CLAVES = ["tecnica","publicacion","fijo","inscripcion"];
+
+/* Deja marcada una sola etapa. Si vienen varias de una sesión anterior se
+   conserva la primera; si no viene ninguna, se vuelve a la etapa técnica. */
+function normalizarComponentes(){
+  var elegida = null;
+  COMPONENTES_CLAVES.forEach(function(k){
+    if(elegida === null && estado.componentes[k]) elegida = k;
+  });
+  if(elegida === null) elegida = "tecnica";
+  COMPONENTES_CLAVES.forEach(function(k){ estado.componentes[k] = (k === elegida); });
+  return elegida;
+}
+function componenteElegido(){
+  var elegida = null;
+  COMPONENTES_CLAVES.forEach(function(k){ if(elegida === null && estado.componentes[k]) elegida = k; });
+  return elegida || "tecnica";
+}
+
 function casillaComponente(clave, titulo, detalle){
   var activo = !!estado.componentes[clave];
   return '<label class="componente' + (activo ? " activo" : "") + '">' +
-    '<input type="checkbox" data-componente="' + clave + '"' + (activo ? " checked" : "") + ">" +
+    '<input type="radio" name="etapaValorizada" data-componente="' + clave + '"' + (activo ? " checked" : "") + ">" +
     '<span class="c-cuerpo"><span class="c-titulo">' + titulo + '</span><span class="c-detalle">' + detalle + "</span></span></label>";
 }
 
@@ -1989,34 +2074,37 @@ function instruccionesCarga(conSaldo, u){
   var hay = estado.casos.length > 0;
   var listo = function(cond){ return cond ? '<span class="tag-pill ok">listo</span>' : '<span class="tag-pill warn">pendiente</span>'; };
 
-  var campos = CAMPOS.filter(function(x){ return x.clave !== "saldoSigfe"; })
-    .map(function(x){ return "<li>" + x.titulo + (x.obligatorio ? ' <span class="oblig">obligatorio</span>' : "") + "</li>"; }).join("");
+  var campos = CAMPOS.map(function(x){
+    return "<li>" + x.titulo +
+      (x.obligatorio ? ' <span class="oblig">obligatorio</span>' : "") +
+      (x.referencial ? ' <span class="refer">solo referencial</span>' : "") + "</li>";
+  }).join("");
 
   var pasos = [
-    {n:"1", ir:"datos", t:"Cargue el panel de casos en proceso, una vez al mes",
-     d:'Queda como base de consulta y no entra al cálculo; no hay que volver a cargarlo en cada licitación. La columna de folio puede venir como <b>N°_expediente</b>. De aquí se toman:<ul class="campos">' + campos + "</ul>",
+    {n:"1", ir:"datos", t:"Cargue el panel de casos en proceso cada vez que abra la herramienta",
+     d:'<b>El panel debe volver a cargarse cada vez que se abre la herramienta y se va a usar</b>: por su tamaño no queda guardado en el navegador, así que al cerrar la pestaña se pierde. Use siempre la versión vigente del panel. Es base de consulta y no entra al cálculo: de él se completan los datos de los expedientes que sí se licitan. La columna de folio puede venir como <b>N°_expediente</b>. De aquí se toman:<ul class="campos">' + campos + "</ul>",
      e: listo(estado.padron.length > 0),
      extra: estado.padron.length ? fmt(estado.padron.length) + " expedientes" + (estado.padronFecha ? ", cargado el " + fechaLegible(estado.padronFecha) : "") : "sin panel cargado"},
     {n:"2", ir:"datos", t:"Indique los casos a licitar con su saldo SIGFE y financiamiento",
-     d:"Un solo archivo con cuatro columnas: folio o N° de expediente, saldo SIGFE —el que entrega el analista de Programación y Control—, fuente de financiamiento y, para los casos de convenio, el nombre del convenio al que pertenecen. <b>El saldo de este archivo es el que rige</b>; el del panel queda como referencia. El resto de los datos se completa desde el panel, y volver a cargar la lista reemplaza la selección.",
+     d:"Un solo archivo con cuatro columnas: folio o N° de expediente, saldo SIGFE —el que entrega el analista de Programación y Control—, fuente de financiamiento y, para los casos de convenio, el nombre del convenio al que pertenecen. <b>El saldo SIGFE y la fuente de financiamiento de este archivo son los que rigen</b>; los del panel quedan solo como referencia. El resto de los datos se completa desde el panel, y volver a cargar la lista reemplaza la selección.",
      e: listo(hay && (estado.saldosCargados || conSaldo === estado.casos.length)),
      extra: hay ? fmt(estado.casos.length) + " casos, " + fmt(conSaldo) + " con saldo informado" : "sin casos seleccionados"},
     {n:"3", ir:"etapas", t:"Verifique los parámetros del cálculo",
-     d:"La región se deduce de las comunas de los propios expedientes y la serie UF se toma de la hoja UF del panel. Revise las etapas que se valorizan en G y, si hace falta, los costos en H y la serie UF en I.",
+     d:"La región se deduce de las comunas de los propios expedientes y la serie UF se toma de la hoja UF del panel. Revise la etapa que se valoriza en H y, si hace falta, los costos en I y la serie UF en J.",
      e: listo(u.dias > 0),
      extra: (u.dias ? fmt(u.dias) + " días de UF, hasta el " + fechaLegible(u.hasta) : "sin serie UF") + " · región " + estado.region +
             " · etapa técnica " + (RES700[estado.region].tecnica === null ? "no fijada por la Res. 700" : fmtUF(RES700[estado.region].tecnica) + " UF")},
     {n:"4", ir:"alertas", t:"Revise las alertas de financiamiento",
-     d:"La sección B marca los saldos mayores al valor pagado, los casos sin saldo, los expedientes de otra región y las diferencias que deben imputarse al subtítulo 22 o a convenio.",
+     d:"La sección C marca los saldos mayores al valor pagado, los casos sin saldo, los expedientes de otra región y las diferencias que deben imputarse al subtítulo 22 o a convenio.",
      e: hay ? listo(true) : '<span class="tag-pill warn">pendiente</span>',
      extra: hay ? fmt(totales(estado.casos).obs) + " casos con alerta" : "—"},
     {n:"5", ir:"detalle", t:"Exporte el resultado",
-     d:"La sección D entrega el Excel con tres hojas: resumen por fuente de financiamiento, detalle por caso con su memoria de cálculo, y alertas.",
+     d:"La sección E entrega el Excel con tres hojas: resumen por fuente de financiamiento, detalle por caso con su memoria de cálculo, y alertas.",
      e: listo(hay), extra: hay ? "disponible" : "—"}
   ];
 
   return '<div class="flujo">' +
-    '<div class="flujo-titulo">Flujo de trabajo</div>' +
+    '<div class="flujo-titulo">Pasos del cálculo</div>' +
     pasos.map(function(p){
       return '<div class="paso' + (p.ir ? " clicable" : "") + '"' + (p.ir ? ' data-ir="' + p.ir + '"' : "") + '><div class="p-num">' + p.n + "</div>" +
         '<div class="p-cuerpo"><div class="p-cab"><h4>' + p.t + "</h4>" + p.e + "</div>" +
@@ -2024,6 +2112,52 @@ function instruccionesCarga(conSaldo, u){
         '<div class="p-estado">' + p.extra + "</div></div></div>";
     }).join("") + "</div>";
 }
+
+/* El flujo de trabajo vive en su propia sección: la carga de archivos
+   queda limpia y el usuario puede consultar los pasos sin perder de vista
+   en qué punto va. Los estados "listo / pendiente" se recalculan solos. */
+PANELES.flujo = function(c){
+  var conSaldo = estado.casos.filter(function(x){ return x.saldoSigfe > 0; }).length;
+  var u = ufResumen();
+  var hay = estado.casos.length > 0;
+  var pendientes = hayFoliosSinResolver();
+
+  c.innerHTML =
+    encabezadoPanel("A · Inicio", "Flujo de trabajo",
+      "Los cinco pasos del cálculo de un monto de licitación, con el estado de cada uno. " +
+      "Cada paso lleva a la sección donde se trabaja: haga clic sobre él.") +
+
+    instruccionesCarga(conSaldo, u) +
+
+    (pendientes
+      ? '<div class="siguiente bloqueado"><div><b>No se puede avanzar al cálculo.</b> Quedan ' +
+        fmt(estado.foliosSinPanel.length) + (estado.foliosSinPanel.length === 1 ? " folio de la lista sin resolver" : " folios de la lista sin resolver") +
+        " en la carga de archivos.</div>" +
+        '<button class="btn-download" id="btnFlujoPend">Ir a resolverlos</button></div>'
+      : (hay
+        ? '<div class="siguiente"><div><b>' + fmt(estado.casos.length) + " casos listos para calcular.</b> " +
+          "Los montos por fuente, las alertas y el detalle ya están disponibles.</div>" +
+          '<button class="btn-download" id="btnFlujoSeguir">Revisar y calcular →</button></div>'
+        : '<div class="siguiente"><div><b>Sin casos cargados todavía.</b> ' +
+          "Comience por el panel de casos en proceso y la lista de casos a licitar.</div>" +
+          '<button class="btn-download" id="btnFlujoCargar">Ir a la carga de archivos →</button></div>')) +
+
+    cartucho("A — Flujo de trabajo");
+
+  var bp = document.getElementById("btnFlujoPend");
+  if(bp) bp.addEventListener("click", function(){ irA("datos"); });
+  var bc = document.getElementById("btnFlujoCargar");
+  if(bc) bc.addEventListener("click", function(){ irA("datos"); });
+  var bs = document.getElementById("btnFlujoSeguir");
+  if(bs) bs.addEventListener("click", function(){ irA("alertas"); });
+
+  Array.prototype.forEach.call(c.querySelectorAll(".paso[data-ir]"), function(paso){
+    paso.addEventListener("click", function(ev){
+      if(ev.target.closest && ev.target.closest("button, input, select, a")) return;
+      irA(paso.getAttribute("data-ir"));
+    });
+  });
+};
 
 PANELES.datos = function(c){
   var mapeoFilas = CAMPOS.map(function(campo){
@@ -2033,8 +2167,11 @@ PANELES.datos = function(c){
     }).join("");
     var estadoPill = idx >= 0
       ? '<span class="tag-pill ok">detectada</span>'
-      : (campo.obligatorio ? '<span class="tag-pill bad">falta</span>' : '<span class="tag-pill warn">sin dato</span>');
-    return "<td>" + campo.titulo + "</td><td>" + estadoPill + '</td><td><select class="campo-sel" data-campo="' + campo.clave + '"' +
+      : (campo.obligatorio ? '<span class="tag-pill bad">falta</span>'
+        : (campo.referencial ? '<span class="tag-pill warn">sin dato · no afecta el cálculo</span>' : '<span class="tag-pill warn">sin dato</span>'));
+    if(idx >= 0 && campo.referencial) estadoPill = '<span class="tag-pill ok">detectada</span> <span class="tag-pill">referencial</span>';
+    return "<td>" + campo.titulo + (campo.referencial ? '<br><span class="c-ref">solo referencial · rige el valor de la planilla de casos a licitar</span>' : "") +
+      "</td><td>" + estadoPill + '</td><td><select class="campo-sel" data-campo="' + campo.clave + '"' +
       (estado.encabezados.length ? "" : " disabled") + ">" + opciones + "</select></td>";
   });
 
@@ -2045,15 +2182,16 @@ PANELES.datos = function(c){
   }) && estado.encabezados.length > 0;
 
   c.innerHTML =
-    encabezadoPanel("A · Carga", "Carga de archivos",
-      "Dos archivos: el panel de casos en proceso, que se carga una vez al mes y solo se consulta, y la lista de casos a licitar, que es la que se calcula.") +
-    instruccionesCarga(conSaldo, u) +
+    encabezadoPanel("B · Carga", "Carga de archivos",
+      "Dos archivos: el panel de casos en proceso, que se carga cada vez que se abre la herramienta y solo se consulta, y la lista de casos a licitar, que es la que se calcula.") +
+    '<div class="note-card"><b>Los cinco pasos del cálculo están en la sección A · Flujo de trabajo.</b> ' +
+      'Aquí solo se cargan los archivos. <button class="btn-link" id="btnVerFlujo">Ver el flujo de trabajo</button></div>' +
 
     avisoSinEtapaTecnica() +
     (estado.mensajesCarga.length ? '<div class="note-card"><b>Estado de la carga.</b> ' + escapar(estado.mensajesCarga.join(" ")) + "</div>" : "") +
 
     '<div class="card"><h3>1. Panel de casos en proceso</h3>' +
-      '<div class="card-sub">Carga mensual, solo de consulta: no entra al cálculo. De aquí salen el solicitante, el RUT, la comuna, la fecha de ingreso, los factores y el costo a pagar de cada expediente. Reconoce la columna de folio con el título <b>N°_expediente</b>. El saldo SIGFE que traiga este archivo es <b>solo referencial</b>: el valor que rige es el de la lista de casos a licitar. Si el archivo trae la hoja UF, la serie se carga completa.</div>' +
+      '<div class="card-sub">Se carga cada vez que se abre la herramienta, con la versión vigente del panel: no queda guardado en el navegador. Solo de consulta, no entra al cálculo. De aquí salen el solicitante, el RUT, la comuna, la fecha de ingreso, los factores y el costo a pagar de cada expediente. Reconoce la columna de folio con el título <b>N°_expediente</b>. El saldo SIGFE que traiga este archivo es <b>solo referencial</b>: el valor que rige es el de la lista de casos a licitar. Si el archivo trae la hoja UF, la serie se carga completa.</div>' +
       zonaArchivo("inputPadron", "Archivo del panel de casos en proceso", false) +
       '<div class="fila" style="margin-top:12px">' +
         '<span style="font-size:11.5px;color:var(--texto-sec);max-width:340px">' +
@@ -2072,7 +2210,7 @@ PANELES.datos = function(c){
 
     '<div class="card"><h3>2. Casos a licitar</h3>' +
       '<div class="card-sub">Este es el archivo que se procesa: todo lo que muestran las secciones de resultados, el detalle y la exportación sale de aquí. Cuatro columnas: ' +
-        '<b>folio</b> o N° de expediente · <b>saldo SIGFE</b>, el valor real que rige el cálculo · <b>fuente de financiamiento</b>, que admite 100% pagado por el solicitante, <b>mixto</b> —parte pagada con el saldo SIGFE y el resto con cargo al subtítulo 22 o Fondo 41—, sectorial y convenio · <b>convenio</b>, el nombre del convenio al que pertenece el expediente, que permite separar los montos por convenio en los resultados y en el Excel. ' +
+        '<b>folio</b> o N° de expediente · <b>saldo SIGFE</b>, el valor real que rige el cálculo · <b>fuente de financiamiento</b>, que también rige por sobre la del panel y admite 100% pagado por el solicitante, <b>mixto</b> —parte pagada con el saldo SIGFE y el resto con cargo al subtítulo 22 o Fondo 41—, sectorial y convenio · <b>convenio</b>, el nombre del convenio al que pertenece el expediente, que permite separar los montos por convenio en los resultados y en el Excel. ' +
         'La columna de convenio se llena solo en los casos cuya fuente es convenio; en los demás se deja vacía. El resto de los datos se completa desde el panel.</div>' +
       zonaArchivo("inputSeleccion", estado.padron.length ? "Lista de casos a licitar" : "Cargue primero el panel de casos en proceso", !estado.padron.length) +
       '<div class="fila" style="margin-top:12px">' +
@@ -2101,7 +2239,9 @@ PANELES.datos = function(c){
     tarjetaUFRapida() +
 
     '<div class="card"><h3>4. Correspondencia de columnas</h3>' +
-      '<div class="card-sub">Cómo quedaron asociados los campos del panel. Se despliega solo si necesita revisarla.</div>' +
+      '<div class="card-sub">Cómo quedaron asociados los campos del panel. Se despliega solo si necesita revisarla. ' +
+        'La <b>fuente de financiamiento</b> y el <b>saldo SIGFE</b> del panel se toman como dato <b>solo referencial</b>: ' +
+        'el valor que rige el cálculo es el de la planilla de casos a licitar.</div>' +
       '<details class="desplegable"' + (faltanObligatorios ? " open" : "") + ">" +
         "<summary>" + (faltanObligatorios
           ? '<span class="tag-pill bad">falta un campo obligatorio</span> Revisar la correspondencia'
@@ -2110,13 +2250,17 @@ PANELES.datos = function(c){
       "</details>" +
     "</div>" +
 
-    '<div class="card"><h3>5. Sesión de trabajo</h3>' +
+    /* La sesión de trabajo queda oculta: el guardado automático en el
+       navegador sigue operando. Ponga MOSTRAR_SESION en true para volver a verla. */
+    (MOSTRAR_SESION
+      ? '<div class="card"><h3>5. Sesión de trabajo</h3>' +
       '<div class="card-sub">Para continuar en otro equipo o dejar un respaldo. El archivo guarda todo: panel, casos, saldos, convenios, vistos buenos, serie UF y parámetros. Es la única forma de conservar el panel, que por su tamaño no se guarda en el navegador.</div>' +
       '<div class="fila" style="margin-bottom:0">' +
         '<button class="btn-download claro" id="btnGuardarSesion"' + (estado.casos.length || estado.padron.length ? "" : " disabled") + ">Guardar sesión (.json)</button>" +
         '<div class="campo"><label>Retomar una sesión guardada</label><input type="file" id="inputSesion" accept=".json"></div>' +
       "</div>" +
-    "</div>" +
+    "</div>"
+      : "") +
 
     (estado.casos.length
       ? (hayFoliosSinResolver()
@@ -2130,7 +2274,7 @@ PANELES.datos = function(c){
           '<button class="btn-download" id="btnVerResultados">Revisar y calcular →</button></div>')
       : "") +
 
-    cartucho("A — Carga de archivos");
+    cartucho("B — Carga de archivos");
 
   /* Los paneles grandes tardan varios segundos: se avisa antes de empezar
      para que la pantalla no parezca congelada. */
@@ -2139,6 +2283,8 @@ PANELES.datos = function(c){
     render();
     setTimeout(tarea, 60);
   }
+  var btnVerFlujo = document.getElementById("btnVerFlujo");
+  if(btnVerFlujo) btnVerFlujo.addEventListener("click", function(){ irA("flujo"); });
   conectarZonaArchivo("inputPadron", function(f){
     conAviso("Leyendo el panel " + f.name + "… en archivos de decenas de miles de expedientes esto puede tardar algunos segundos.", function(){
       estado.destinoCarga = "padron";
@@ -2249,20 +2395,20 @@ PANELES.datos = function(c){
 PANELES.etapas = function(c){
   var r = RES700[estado.region];
   c.innerHTML =
-    encabezadoPanel("G · Parámetros", "Etapas y factores",
-      "Qué componentes del procedimiento cubre esta licitación y cómo se aplican los factores de corrección. Se configura una vez y rige para todos los casos.") +
+    encabezadoPanel("H · Parámetros", "Etapas y factores",
+      "Qué etapa del procedimiento cubre esta licitación y cómo se aplican los factores de corrección. Se elige una sola etapa, se configura una vez y rige para todos los casos.") +
     avisoSinEtapaTecnica() +
 
-    '<div class="card"><h3>Etapas que se valorizan</h3>' +
-      '<div class="card-sub">Resuelvo 2° de la Res. Ex. N° 700. El valor unitario de cada solicitud es la suma de las etapas marcadas más los factores de corrección.</div>' +
+    '<div class="card"><h3>Etapa que se valoriza</h3>' +
+      '<div class="card-sub">Resuelvo 2° de la Res. Ex. N° 700. <b>Se elige una sola etapa</b>: la licitación valoriza una de las cuatro, y el valor unitario de cada solicitud es esa etapa más los factores de corrección. Elegir otra reemplaza la anterior y recalcula todos los casos.</div>' +
       '<div class="componentes">' +
         casillaComponente("tecnica", "Etapa técnica", "Mensura en terreno y trabajo en gabinete · " + (r.tecnica === null ? "no fijada para " + estado.region : fmtUF(r.tecnica) + " UF")) +
         casillaComponente("publicacion", "Publicación", "Las dos publicaciones que ordena el DL N° 2.695/79 · " + fmtUF(r.publicacion) + " UF") +
         casillaComponente("fijo", "Costo fijo", "Notificaciones por Correos de Chile, transporte y otros gastos operativos · " + fmtUF(r.fijo) + " UF") +
-        casillaComponente("inscripcion", "Inscripción", "Conservador de Bienes Raíces, 1/2 UTM · " + (estado.utm ? fmtCLP(Math.round(estado.utm/2)) : "ingrese la UTM en la sección H")) +
+        casillaComponente("inscripcion", "Inscripción", "Conservador de Bienes Raíces, 1/2 UTM · " + (estado.utm ? fmtCLP(Math.round(estado.utm/2)) : "ingrese la UTM en la sección I")) +
       "</div>" +
       (estado.componentes.fijo ? bloqueCostoFijo() : "") +
-      (estado.componentes.inscripcion && !estado.utm ? '<div class="note-card aviso" style="margin-top:12px">La inscripción está marcada pero no hay valor de UTM cargado: esa etapa queda en cero. Ingréselo en la sección H.</div>' : "") +
+      (estado.componentes.inscripcion && !estado.utm ? '<div class="note-card aviso" style="margin-top:12px">La inscripción está marcada pero no hay valor de UTM cargado: esa etapa queda en cero. Ingréselo en la sección I.</div>' : "") +
     "</div>" +
 
     '<div class="card"><h3>Factores de corrección</h3>' +
@@ -2286,13 +2432,19 @@ PANELES.etapas = function(c){
         '<div id="listaAcceso"></div>' +
       "</details>" +
     "</div>" +
-    cartucho("G — Etapas y factores");
+    cartucho("H — Etapas y factores");
 
-  Array.prototype.forEach.call(c.querySelectorAll("input[data-componente]"), function(chk){
-    chk.addEventListener("change", function(){
-      var clave = chk.getAttribute("data-componente"), previo = estado.componentes[clave];
-      registrarCambio("etapa valorizada: " + clave, function(){ estado.componentes[clave] = previo; });
-      estado.componentes[clave] = chk.checked;
+  Array.prototype.forEach.call(c.querySelectorAll("input[data-componente]"), function(opt){
+    opt.addEventListener("change", function(){
+      if(!opt.checked) return;
+      var clave = opt.getAttribute("data-componente");
+      /* Se guarda el estado completo: al deshacer vuelve la etapa anterior. */
+      var previo = {};
+      COMPONENTES_CLAVES.forEach(function(k){ previo[k] = estado.componentes[k]; });
+      registrarCambio("etapa valorizada: " + clave, function(){
+        COMPONENTES_CLAVES.forEach(function(k){ estado.componentes[k] = previo[k]; });
+      });
+      COMPONENTES_CLAVES.forEach(function(k){ estado.componentes[k] = (k === clave); });
       recalcular(); guardarLocal(); render();
     });
   });
@@ -2360,7 +2512,7 @@ PANELES.costos = function(c){
   });
 
   c.innerHTML =
-    encabezadoPanel("H · Parámetros", "Costos por región · Res. Ex. N° 700 de 16.08.2023",
+    encabezadoPanel("I · Parámetros", "Costos por región · Res. Ex. N° 700 de 16.08.2023",
       "Valores en UF por macroetapa. El cálculo de todos los casos usa la fila de la región seleccionada en la barra superior. Edite solo si una resolución posterior modifica la tabla.") +
     '<div class="note-card"><b>Composición del costo.</b> Costo fijo (gastos operativos), etapa técnica (mensura y gabinete) y publicación. El total no incluye la inscripción en el Conservador, fijada en 1/2 UTM por el Decreto Exento N° 588 de 1998, ni los factores de corrección de superficie y acceso.</div>' +
     '<div class="card"><h3>Tabla de costos</h3><div class="card-sub">Las cuatro primeras columnas están en UF; la inscripción es de 1/2 UTM y es igual en todas las regiones' +
@@ -2368,12 +2520,12 @@ PANELES.costos = function(c){
       tablaHTML(["Región","Costo fijo UF","Etapa técnica UF","Publicación UF","Total UF","Inscripción (1/2 UTM)"], filas) +
       '<div class="fila" style="margin-top:12px;margin-bottom:0">' +
         '<div class="campo"><label>Valor de la UTM del mes</label><input type="number" step="1" id="valorUTM" value="' + (estado.utm || "") + '" placeholder="ingrese la UTM vigente"></div>' +
-        '<button class="btn-download claro" id="btnUTM">Traer UTM desde internet</button>' +
+        '<button class="btn-download claro" id="btnUTM">Traer UTM desde la CMF</button>' +
         '<button class="btn-download claro" id="btnRestaurar">Restaurar valores de la Res. 700</button>' +
         '<span id="avisoUTM" style="font-size:12px;color:var(--texto-sec)"></span>' +
       "</div>" +
     "</div>" +
-    cartucho("H — Costos Res. 700");
+    cartucho("I — Costos Res. 700");
 
   Array.prototype.forEach.call(c.querySelectorAll("input[data-region]"), function(inp){
     inp.addEventListener("change", function(){
@@ -2395,17 +2547,27 @@ PANELES.costos = function(c){
   });
   document.getElementById("btnUTM").addEventListener("click", function(){
     var aviso = document.getElementById("avisoUTM");
-    if(typeof fetch === "undefined"){ aviso.textContent = "Este navegador no permite descargar datos."; return; }
-    aviso.textContent = "Consultando…";
-    fetch("https://mindicador.cl/api/utm")
+    if(typeof fetch === "undefined"){ aviso.textContent = "Este navegador no permite consultar servicios en línea; ingrese la UTM a mano."; return; }
+    /* La UTM se pide a la CMF, servicio del Estado. Sin clave de API o
+       con la red bloqueada, se ingresa a mano desde sii.cl. */
+    if(!CRED_UF.cmfKey){
+      aviso.textContent = "El campo de la clave de API de la CMF quedó vacío; repóngalo en J · Unidad de Fomento o ingrese la UTM a mano desde sii.cl.";
+      return;
+    }
+    aviso.textContent = "Consultando la CMF…";
+    var hoyUTM = new Date();
+    fetch("https://api.cmfchile.cl/api-sbifv3/recursos_api/utm/" + hoyUTM.getFullYear() +
+          "?apikey=" + encodeURIComponent(CRED_UF.cmfKey) + "&formato=json", {cache:"no-store"})
       .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
       .then(function(d){
-        var serie = d.serie || [];
-        if(!serie.length) throw new Error("sin datos");
-        estado.utm = Math.round(aNumero(serie[0].valor));
+        var pares = parSerieUF(d);
+        if(!pares.length) throw new Error("sin datos");
+        /* Se toma el valor del mes más reciente que venga en la respuesta. */
+        pares.sort(function(a,b){ return String(fechaISODeTexto(a[0])) < String(fechaISODeTexto(b[0])) ? 1 : -1; });
+        estado.utm = Math.round(valorUFDeTexto(pares[0][1]));
         guardarLocal(); render();
       })
-      .catch(function(){ aviso.textContent = "No fue posible obtener la UTM; ingrésela manualmente desde sii.cl."; });
+      .catch(function(){ aviso.textContent = "No fue posible obtener la UTM desde la CMF; ingrésela a mano tomándola de sii.cl."; });
   });
 
   document.getElementById("btnRestaurar").addEventListener("click", function(){
@@ -2435,23 +2597,27 @@ PANELES.uf = function(c){
   });
 
   c.innerHTML =
-    encabezadoPanel("I · Parámetros", "Unidad de Fomento",
-      "El valor de la etapa técnica se calcula contra la fecha de ingreso de cada expediente: UF de la región multiplicada por la UF vigente ese día.") +
+    encabezadoPanel("J · Parámetros", "Unidad de Fomento",
+      "El valor de la etapa técnica se calcula contra la fecha de ingreso de cada expediente: UF de la región multiplicada por la UF vigente ese día. " +
+      "La UF la fija el Banco Central de Chile; aquí se consulta a los servicios del Estado y, si la red los bloquea, se pega la tabla del SII.") +
     '<div class="kpi-row">' +
       '<div class="kpi"><div class="label">Desde</div><div class="num-display" style="font-size:18px;padding-top:5px">' + (u.desde?fechaLegible(u.desde):"—") + "</div></div>" +
       '<div class="kpi"><div class="label">Hasta</div><div class="num-display" style="font-size:18px;padding-top:5px">' + (u.hasta?fechaLegible(u.hasta):"—") + "</div></div>" +
       '<div class="kpi verde"><div class="label">Última UF</div><div class="num-display" style="font-size:20px">' + (u.valor?"$"+fmtUF(u.valor):"—") + "</div></div>" +
     "</div>" +
     '<div class="card"><h3>Actualización de la serie</h3>' +
-      '<div class="card-sub">La serie llega desde la hoja UF del archivo. Puede completarla desde internet o corregir un día puntual.</div>' +
-      controlesUFHTML() +
+      '<div class="card-sub">La serie llega desde la hoja UF del archivo y queda guardada en este navegador. ' +
+        "Puede completarla desde los servicios del Estado, pegar la tabla del SII o corregir un día puntual." +
+        (estado.ufFuente ? " Última actualización: <b>" + escapar(estado.ufFuente) + "</b>" +
+          (estado.ufActualizada ? ", el " + fechaLegible(estado.ufActualizada.slice(0,10)) : "") + "." : "") + "</div>" +
+      controlesUFHTML(true) +
     "</div>" +
     '<div class="card"><h3>UF aplicada a los casos cargados</h3>' +
       '<div class="card-sub">Una fila por fecha de ingreso. Al corregir un valor se recalculan la etapa técnica y todos los montos de esos casos.</div>' +
       (fechas.length ? tablaHTML(["Fecha de ingreso","UF del día","Casos","Etapa técnica por caso","Origen del dato"], filas)
                      : sinDatos("Todavía no hay casos cargados.")) +
     "</div>" +
-    cartucho("I — Unidad de Fomento");
+    cartucho("J — Unidad de Fomento");
 
   Array.prototype.forEach.call(c.querySelectorAll("input[data-uf]"), function(inp){
     inp.addEventListener("change", function(){
@@ -2467,15 +2633,65 @@ PANELES.uf = function(c){
   conectarControlesUF();
 };
 
-/* Controles de la serie UF: se usan en la sección A y en la I. */
-function controlesUFHTML(){
-  return '<div class="fila">' +
-      '<button class="btn-download" id="btnUFInternet">Actualizar UF desde internet</button>' +
+/* Controles de la serie UF: se usan en la sección B y en la J.
+   En la sección B va la versión corta; en la J, la completa, con las
+   credenciales de los servicios del Estado y el pegado desde el SII. */
+function controlesUFHTML(completo){
+  var anioActual = new Date().getFullYear();
+  var opcAnios = "";
+  for(var a = anioActual + 1; a >= anioActual - 12; a--)
+    opcAnios += '<option value="' + a + '"' + (a === anioActual ? " selected" : "") + ">" + a + "</option>";
+
+  var html = '<div class="fila">' +
+      '<button class="btn-download" id="btnUFInternet">Actualizar desde fuente oficial</button>' +
       '<div class="campo"><label>Fecha</label><input type="date" id="ufFecha"></div>' +
       '<div class="campo"><label>Valor UF</label><input type="number" step="0.01" id="ufValor" placeholder="39.250,12"></div>' +
       '<button class="btn-download claro" id="btnUFManual">Guardar valor</button>' +
     "</div>" +
     '<div id="estadoUF"></div>';
+
+  if(!completo){
+    html += '<div class="card-sub" style="margin-top:8px">Las credenciales de los servicios del Estado y el pegado de la serie del SII están en <b>J · Unidad de Fomento</b>.</div>';
+    return html;
+  }
+
+  html +=
+    '<div class="sub-bloque">' +
+      '<div class="sb-titulo">Fuentes consultadas, en este orden</div>' +
+      '<ol class="lista-fuentes">' +
+        '<li><b>CMF · Comisión para el Mercado Financiero</b> — organismo del Estado. ' +
+          "La clave de API del Departamento ya viene incorporada: no hay nada que configurar.</li>" +
+        '<li><b>Banco Central de Chile</b> — organismo que fija la UF. Requiere el usuario y la clave del sitio del Banco Central.</li>' +
+        '<li><b>SII · Servicio de Impuestos Internos</b> — se usa pegando la tabla del año (ver más abajo). El SII no publica un servicio de datos que un archivo HTML pueda consultar en forma directa.</li>' +
+        '<li>Servicio externo no oficial, <b>solo si usted lo autoriza</b> con la casilla de abajo.</li>' +
+      "</ol>" +
+      '<div class="fila">' +
+        '<div class="campo ancho"><label>Clave de API de la CMF' +
+          (CRED_UF.cmfKey === CLAVE_CMF_INSTITUCIONAL ? " · institucional, ya configurada" : " · reemplazada en este navegador") + "</label>" +
+          '<input type="text" id="credCmf" placeholder="pegue aquí su clave" value="' + escapar(CRED_UF.cmfKey) + '"></div>' +
+        '<div class="campo"><label>Usuario Banco Central</label>' +
+          '<input type="text" id="credBcUsuario" placeholder="correo registrado" value="' + escapar(CRED_UF.bcUsuario) + '"></div>' +
+        '<div class="campo"><label>Clave Banco Central</label>' +
+          '<input type="password" id="credBcClave" value="' + escapar(CRED_UF.bcClave) + '"></div>' +
+      "</div>" +
+      '<label class="casilla-linea"><input type="checkbox" id="permitirExterno"' + (estado.permitirExterno ? " checked" : "") + ">" +
+        "<span>Permitir el servicio externo no oficial si las fuentes del Estado no responden</span></label>" +
+      '<div class="card-sub">Las credenciales quedan guardadas solo en este navegador y en este computador. No viajan con el archivo ni con la sesión exportada.</div>' +
+    "</div>" +
+
+    '<div class="sub-bloque">' +
+      '<div class="sb-titulo">Pegar la serie desde el SII — vía que funciona con la red bloqueada</div>' +
+      '<div class="card-sub">Abra la tabla del año en el sitio del SII, selecciónela completa, cópiela y péguela aquí. ' +
+        "La herramienta no sale a internet para esto: el dato lo trae usted desde la página oficial.</div>" +
+      '<div class="fila">' +
+        '<div class="campo"><label>Año de la tabla</label><select id="ufPegadoAnio">' + opcAnios + "</select></div>" +
+        '<a class="btn-download claro" id="enlaceSII" href="https://www.sii.cl/valores_y_fechas/uf/uf' + anioActual + '.htm" target="_blank" rel="noopener">Abrir la tabla del SII</a>' +
+        '<button class="btn-download" id="btnUFPegar">Incorporar lo pegado</button>' +
+      "</div>" +
+      '<textarea id="ufPegado" rows="5" placeholder="Pegue aquí la tabla del SII. También se aceptan líneas sueltas del tipo: 15-01-2026    39.500,25"></textarea>' +
+    "</div>";
+
+  return html;
 }
 function conectarControlesUF(){
   var btnManual = document.getElementById("btnUFManual");
@@ -2492,6 +2708,41 @@ function conectarControlesUF(){
   });
   var btnNet = document.getElementById("btnUFInternet");
   if(btnNet) btnNet.addEventListener("click", actualizarUFDesdeInternet);
+
+  /* Credenciales de los servicios del Estado: se guardan al escribir. */
+  var campos = [["credCmf","cmfKey"],["credBcUsuario","bcUsuario"],["credBcClave","bcClave"]];
+  campos.forEach(function(par){
+    var el = document.getElementById(par[0]);
+    if(el) el.addEventListener("change", function(){
+      var v = el.value.trim();
+      if(par[1] === "cmfKey" && !v){
+        /* Campo vaciado: se repone la clave del Departamento. */
+        CRED_UF.cmfKey = CLAVE_CMF_INSTITUCIONAL;
+        el.value = CLAVE_CMF_INSTITUCIONAL;
+        guardarCredenciales();
+        avisoUF("Se repuso la clave de API institucional del Departamento.", "");
+        return;
+      }
+      CRED_UF[par[1]] = v;
+      guardarCredenciales();
+      avisoUF("Credenciales guardadas en este navegador. Pulse <b>Actualizar desde fuente oficial</b> para probarlas.", "");
+    });
+  });
+
+  var chkExt = document.getElementById("permitirExterno");
+  if(chkExt) chkExt.addEventListener("change", function(){
+    estado.permitirExterno = chkExt.checked;
+    guardarLocal();
+  });
+
+  var btnPegar = document.getElementById("btnUFPegar");
+  if(btnPegar) btnPegar.addEventListener("click", pegarSerieUF);
+
+  /* El enlace al SII apunta al año elegido. */
+  var selAnio = document.getElementById("ufPegadoAnio"), enlace = document.getElementById("enlaceSII");
+  if(selAnio && enlace) selAnio.addEventListener("change", function(){
+    enlace.href = "https://www.sii.cl/valores_y_fechas/uf/uf" + selAnio.value + ".htm";
+  });
 }
 
 /* Tarjeta compacta de la serie UF para la sección de carga. */
@@ -2513,7 +2764,7 @@ function tarjetaUFRapida(){
     (sinUF
       ? '<div class="note-card alerta"><b>' + fmt(sinUF) + (sinUF === 1 ? " caso no tiene UF para su fecha de ingreso" : " casos no tienen UF para su fecha de ingreso") +
         " y quedaron con etapa técnica en cero.</b> Faltan estos días: " + lista.slice(0,8).map(fechaLegible).join(", ") +
-        (lista.length > 8 ? " y " + (lista.length-8) + " más" : "") + ". Actualice la serie o ingrese el valor.</div>"
+        (lista.length > 8 ? " y " + (lista.length-8) + " más" : "") + ". Actualice la serie desde una fuente oficial, pegue la tabla del SII o ingrese el valor a mano, todo en <b>J · Unidad de Fomento</b>.</div>"
       : "") +
     controlesUFHTML() +
     '<div class="card-sub" style="margin-top:10px">El detalle día por día y la corrección de valores puntuales están en <b>I · Unidad de Fomento</b>.</div>' +
@@ -2524,52 +2775,389 @@ function avisoUF(texto, clase){
   if(caja) caja.innerHTML = '<div class="note-card ' + clase + '" style="margin:12px 0 0">' + texto + "</div>";
 }
 
-/* Descarga la serie diaria desde mindicador.cl (servicio externo). */
-function actualizarUFDesdeInternet(){
-  if(typeof fetch === "undefined"){ avisoUF("Este navegador no permite descargar datos. Ingrese el valor manualmente.", "alerta"); return; }
+
+/* ==================================================================
+   FUENTES DE LA UNIDAD DE FOMENTO
+   La UF la fija el Banco Central de Chile y la publican el propio
+   Banco Central, la CMF y el SII. La herramienta consulta primero los
+   servicios del Estado y deja el servicio externo como último recurso,
+   desmarcado. Si la red institucional bloquea las tres, la serie se
+   pega desde la página del SII (no requiere que la herramienta salga
+   a internet) o se completa a mano.
+   ================================================================== */
+/* Clave de API de la CMF del Departamento de Programación y Control.
+   Viene incorporada para que la herramienta funcione sin configuración
+   en cualquier computador del Departamento. Si alguien escribe otra en
+   la sección J, esa reemplaza a esta en ese navegador; si se deja el
+   campo vacío, vuelve la institucional. */
+var CLAVE_CMF_INSTITUCIONAL = "a3d2c43f608c3d3731678f84e9a028b7b4338c81";
+
+var CRED_UF = {cmfKey:CLAVE_CMF_INSTITUCIONAL, bcUsuario:"", bcClave:""};
+var CLAVE_CRED = "dcpr_licitacion_credenciales_uf";
+
+function cargarCredenciales(){
+  try{
+    var d = JSON.parse(localStorage.getItem(CLAVE_CRED) || "null");
+    if(d){
+      /* Una clave guardada reemplaza a la institucional solo si trae
+         contenido: así un campo borrado por error no deja la
+         herramienta sin fuente oficial. */
+      CRED_UF.cmfKey = (d.cmfKey && d.cmfKey.trim()) ? d.cmfKey.trim() : CLAVE_CMF_INSTITUCIONAL;
+      CRED_UF.bcUsuario = d.bcUsuario || "";
+      CRED_UF.bcClave = d.bcClave || "";
+    }
+  }catch(e){}
+}
+function guardarCredenciales(){
+  try{ localStorage.setItem(CLAVE_CRED, JSON.stringify(CRED_UF)); }catch(e){}
+}
+
+var FUENTES_UF = [
+  {
+    id:"cmf",
+    nombre:"CMF · Comisión para el Mercado Financiero",
+    oficial:true,
+    sitio:"https://www.cmfchile.cl",
+    requiere:"Clave de API gratuita de la CMF",
+    disponible:function(){ return !!CRED_UF.cmfKey; },
+    url:function(anio){
+      return "https://api.cmfchile.cl/api-sbifv3/recursos_api/uf/" + anio +
+             "?apikey=" + encodeURIComponent(CRED_UF.cmfKey) + "&formato=json";
+    }
+  },
+  {
+    id:"bcentral",
+    nombre:"Banco Central de Chile",
+    oficial:true,
+    sitio:"https://si3.bcentral.cl",
+    requiere:"Usuario y clave del sitio del Banco Central",
+    disponible:function(){ return !!(CRED_UF.bcUsuario && CRED_UF.bcClave); },
+    url:function(anio){
+      return "https://si3.bcentral.cl/SieteRestWS/SieteRestWS.ashx" +
+             "?user=" + encodeURIComponent(CRED_UF.bcUsuario) +
+             "&pass=" + encodeURIComponent(CRED_UF.bcClave) +
+             "&function=GetSeries&timeseries=F073.UFF.PRE.Z.D" +
+             "&firstdate=" + anio + "-01-01&lastdate=" + anio + "-12-31";
+    }
+  },
+  {
+    id:"mindicador",
+    nombre:"mindicador.cl (servicio externo, no oficial)",
+    oficial:false,
+    sitio:"https://mindicador.cl",
+    requiere:null,
+    disponible:function(){ return estado.permitirExterno === true; },
+    url:function(anio){ return "https://mindicador.cl/api/uf/" + anio; }
+  }
+];
+
+/* Lector tolerante: recorre la respuesta buscando cualquier lista de
+   registros con una fecha y un valor, para no depender del nombre
+   exacto de los campos de cada servicio. */
+function parSerieUF(obj){
+  var pares = [];
+  function fechaDe(o){
+    var llaves = ["Fecha","fecha","indexDateString","date","Dia","periodo"];
+    for(var i=0;i<llaves.length;i++) if(o[llaves[i]]) return String(o[llaves[i]]);
+    return null;
+  }
+  function valorDe(o){
+    var llaves = ["Valor","valor","value","Value","monto"];
+    for(var i=0;i<llaves.length;i++) if(o[llaves[i]] !== undefined && o[llaves[i]] !== null && o[llaves[i]] !== "") return o[llaves[i]];
+    return null;
+  }
+  function recorrer(x, hondura){
+    if(!x || hondura > 6) return;
+    if(Object.prototype.toString.call(x) === "[object Array]"){
+      x.forEach(function(it){
+        if(it && typeof it === "object"){
+          var f = fechaDe(it), v = valorDe(it);
+          if(f !== null && v !== null) pares.push([f, v]);
+          else recorrer(it, hondura+1);
+        }
+      });
+      return;
+    }
+    if(typeof x === "object") Object.keys(x).forEach(function(k){ recorrer(x[k], hondura+1); });
+  }
+  recorrer(obj, 0);
+  return pares;
+}
+
+/* Normaliza fechas en los formatos que usan los distintos servicios:
+   aaaa-mm-dd, dd-mm-aaaa y aaaa-mm-ddTHH:MM. */
+function fechaISODeTexto(t){
+  var s = String(t).trim();
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m) return m[1] + "-" + m[2] + "-" + m[3];
+  m = s.match(/^(\d{2})-(\d{2})-(\d{4})/);
+  if(m) return m[3] + "-" + m[2] + "-" + m[1];
+  m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if(m) return m[3] + "-" + m[2] + "-" + m[1];
+  return null;
+}
+
+/* El valor puede llegar como número, como "39500.25" o como "39.500,25". */
+function valorUFDeTexto(v){
+  if(typeof v === "number") return isFinite(v) ? v : 0;
+  var s = String(v).replace(/\s/g,"");
+  if(s.indexOf(",") > -1) s = s.replace(/\./g,"").replace(",",".");
+  var n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+function aniosNecesarios(){
   var anios = {};
   estado.casos.forEach(function(c){ if(c.fecha) anios[c.fecha.slice(0,4)] = true; });
   anios[String(new Date().getFullYear())] = true;
-  var lista = Object.keys(anios).sort();
-  var boton = document.getElementById("btnUFInternet");
-  if(boton) boton.disabled = true;
-  avisoUF("Consultando la serie de UF de los años " + lista.join(", ") + "…", "");
+  return Object.keys(anios).sort();
+}
 
-  var nuevos = 0, corregidos = 0, fallidos = [];
+/* Incorpora pares [fecha, valor] a la serie y devuelve el recuento. */
+function incorporarSerieUF(pares){
+  var nuevos = 0, corregidos = 0;
+  pares.forEach(function(par){
+    var clave = fechaISODeTexto(par[0]);
+    var valor = valorUFDeTexto(par[1]);
+    if(!clave || !valor) return;
+    if(estado.uf[clave] === undefined) nuevos++;
+    else if(Math.abs(estado.uf[clave] - valor) > 0.001) corregidos++;
+    estado.uf[clave] = valor;
+  });
+  return {nuevos:nuevos, corregidos:corregidos};
+}
+
+/* Consulta los años pedidos a UNA fuente. Resuelve siempre: informa
+   cuántos años logró y cuáles no. */
+function consultarFuenteUF(fuente, anios){
+  var pares = [], fallidos = [], motivo = "";
   var cadena = Promise.resolve();
-  lista.forEach(function(anio){
+  anios.forEach(function(anio){
     cadena = cadena.then(function(){
-      return fetch("https://mindicador.cl/api/uf/" + anio)
-        .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
-        .then(function(d){
-          (d.serie || []).forEach(function(p){
-            var clave = String(p.fecha).slice(0,10);
-            var valor = aNumero(p.valor);
-            if(!valor) return;
-            if(estado.uf[clave] === undefined) nuevos++;
-            else if(Math.abs(estado.uf[clave] - valor) > 0.001) corregidos++;
-            estado.uf[clave] = valor;
-          });
+      /* Si la red bloquea el servicio, fetch queda colgado: se corta a los 15 s. */
+      var corte = new Promise(function(_, rechazar){
+        setTimeout(function(){ rechazar(new Error("la consulta tardó más de 15 segundos")); }, 15000);
+      });
+      return Promise.race([fetch(fuente.url(anio), {cache:"no-store"}), corte])
+        .then(function(r){
+          if(r.status === 401 || r.status === 403) throw new Error("credencial rechazada (" + r.status + ")");
+          if(!r.ok) throw new Error("el servicio respondió " + r.status);
+          return r.json();
         })
-        .catch(function(){ fallidos.push(anio); });
+        .then(function(d){
+          var p = parSerieUF(d);
+          if(!p.length) throw new Error("la respuesta no trae la serie");
+          pares = pares.concat(p);
+        })
+        .catch(function(e){ fallidos.push(anio); if(!motivo) motivo = e.message || "sin respuesta"; });
     });
   });
-  cadena.then(function(){
-    recalcular(); guardarLocal(); render();
-    if(fallidos.length === lista.length){
-      avisoUF("No fue posible obtener la serie. Puede deberse a falta de internet o a que la red institucional bloquea el servicio. Ingrese el valor manualmente, tomándolo de sii.cl, o cargue el archivo con la hoja UF actualizada.", "alerta");
-    }else{
-      avisoUF("Serie actualizada: <b>" + fmt(nuevos) + "</b> días nuevos y <b>" + fmt(corregidos) + "</b> valores corregidos." +
-        (fallidos.length ? " No se pudo obtener: " + fallidos.join(", ") + "." : "") +
-        " Fuente: mindicador.cl, servicio externo que replica la serie oficial; verifique el dato antes de usarlo en un acto administrativo.", "aviso");
-    }
+  return cadena.then(function(){
+    return {pares:pares, fallidos:fallidos, motivo:motivo, logrados:anios.length - fallidos.length};
   });
 }
+
+/* Recorre las fuentes en orden: CMF, Banco Central y, solo si se
+   autoriza, el servicio externo. Se detiene en la primera que responde. */
+function actualizarUFDesdeInternet(){
+  if(typeof fetch === "undefined"){
+    avisoUF("Este navegador no permite consultar servicios en línea. Pegue la serie del SII o ingrese el valor a mano; el cálculo no se detiene.", "alerta");
+    return;
+  }
+  var anios = aniosNecesarios();
+  var candidatas = FUENTES_UF.filter(function(f){ return f.disponible(); });
+
+  if(!candidatas.length){
+    avisoUF("<b>No hay ninguna fuente configurada.</b> La clave de API de la CMF viene incorporada, así que si ve este mensaje es porque el campo quedó vacío: " +
+            "bórrelo y vuelva a salir de él para reponer la clave institucional, escriba el usuario y clave del Banco Central, " +
+            "o use <b>Pegar serie desde el SII</b>, que no requiere que la herramienta salga a internet.", "alerta");
+    return;
+  }
+
+  var boton = document.getElementById("btnUFInternet");
+  if(boton) boton.disabled = true;
+  var intentos = [];
+
+  function siguiente(i){
+    if(i >= candidatas.length){
+      if(boton) boton.disabled = false;
+      avisoUF("<b>No fue posible actualizar la serie en línea.</b> El cálculo sigue usando la serie ya cargada.<ul style=\"margin:6px 0 0 16px\">" +
+        intentos.map(function(t){ return "<li>" + escapar(t) + "</li>"; }).join("") + "</ul>" +
+        "<div style=\"margin-top:6px\">Si la red del Ministerio bloquea estos servicios, use <b>Pegar serie desde el SII</b>: " +
+        "abra la página del SII en su navegador, copie la tabla del año y péguela aquí. Esa vía funciona siempre.</div>", "alerta");
+      return;
+    }
+    var f = candidatas[i];
+    avisoUF("Consultando " + escapar(f.nombre) + " · años " + anios.join(", ") + "…", "");
+    consultarFuenteUF(f, anios).then(function(res){
+      if(res.logrados === 0){
+        intentos.push(f.nombre + ": " + (res.motivo || "sin respuesta"));
+        siguiente(i+1);
+        return;
+      }
+      var r = incorporarSerieUF(res.pares);
+      estado.ufFuente = f.nombre;
+      estado.ufActualizada = new Date().toISOString();
+      recalcular(); guardarLocal(); render();
+      if(boton) boton.disabled = false;
+      avisoUF("Serie actualizada desde <b>" + escapar(f.nombre) + "</b>: <b>" + fmt(r.nuevos) + "</b> días nuevos y <b>" +
+        fmt(r.corregidos) + "</b> valores corregidos." +
+        (res.fallidos.length ? " No se obtuvo: " + res.fallidos.join(", ") + "." : "") +
+        (f.oficial ? "" : " <b>Atención:</b> esta fuente no es oficial; contraste el valor con el SII antes de usarlo en un acto administrativo."),
+        f.oficial ? "" : "alerta");
+    });
+  }
+  siguiente(0);
+}
+
+/* ------------------------------------------------------------------
+   PEGAR LA SERIE DESDE EL SII
+   Vía que no depende de que la herramienta alcance internet: el
+   usuario abre sii.cl en su navegador, copia la tabla del año y la
+   pega. Se entienden dos formatos: la tabla anual del SII (una fila
+   por día, una columna por mes) y una lista simple fecha-valor.
+   ------------------------------------------------------------------ */
+var MESES_ABREV = {ene:1, feb:2, mar:3, abr:4, may:5, jun:6, jul:7, ago:8, sep:9, sept:9, oct:10, nov:11, dic:12};
+
+/* Lee la cabecera de meses de una línea: "Día Ene Feb Mar Abr May Jun".
+   Devuelve el orden de los meses o null si la línea no es una cabecera.
+   El SII parte el año en DOS bloques de seis meses, así que adivinar que
+   la primera columna es enero fecharía mal medio año: los meses se toman
+   siempre de la cabecera. */
+function mesesDeCabecera(linea){
+  var limpia = normalizar(linea).replace(/[^A-Z0-9]+/g, " ");
+  var tokens = limpia.split(" ");
+  var meses = [];
+  tokens.forEach(function(t){
+    if(!t) return;
+    var k = t.toLowerCase().slice(0,4);
+    var m = MESES_ABREV[k] || MESES_ABREV[k.slice(0,3)];
+    if(m) meses.push(m);
+  });
+  return meses.length >= 2 ? meses : null;
+}
+
+/* Interpreta lo pegado desde el SII. Reconoce tres formas:
+   1. Líneas sueltas "fecha  valor".
+   2. Tabla del SII copiada con tabulaciones: las celdas vacías se
+      respetan, de modo que un día que no existe en un mes no corre
+      las columnas siguientes.
+   3. Tabla pegada como texto plano, solo si la fila trae tantos
+      valores como meses tiene la cabecera; si faltan, la fila se
+      informa y se descarta en vez de fecharla mal. */
+function interpretarPegadoUF(texto, anio){
+  var pares = [], dudosas = [], cabecera = null, filasTabla = 0;
+  var lineas = String(texto).split(/[\r\n]+/);
+  var reValor = /^\d{1,3}(?:\.\d{3})*,\d{1,4}$|^\d+[.,]\d{2,4}$/;
+
+  lineas.forEach(function(linea){
+    if(!linea || !linea.trim()) return;
+
+    /* 1. Línea con una fecha completa y su valor. */
+    var mf = linea.match(/(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[-\/]\d{1,2}[-\/]\d{4})\D+([\d.,]+)\s*$/);
+    if(mf){
+      var f = mf[1].replace(/\//g, "-"), t = f.split("-");
+      if(t[0].length < 4) f = t[2] + "-" + ("0"+t[1]).slice(-2) + "-" + ("0"+t[0]).slice(-2);
+      else f = t[0] + "-" + ("0"+t[1]).slice(-2) + "-" + ("0"+t[2]).slice(-2);
+      pares.push([f, mf[2]]);
+      return;
+    }
+
+    /* 2. ¿Es la cabecera de un bloque de meses? */
+    var cab = mesesDeCabecera(linea);
+    if(cab){ cabecera = cab; return; }
+
+    /* 3. Fila de la tabla: el primer número es el día. */
+    var md = linea.match(/^\s*(\d{1,2})(?!\d)/);
+    if(!md) return;
+    var dia = parseInt(md[1], 10);
+    if(dia < 1 || dia > 31) return;
+
+    var celdas;
+    if(linea.indexOf("\t") > -1){
+      /* Con tabulaciones las columnas vacías se conservan. */
+      celdas = linea.split("\t").slice(1).map(function(x){ return x.trim(); });
+    }else{
+      celdas = linea.slice(md[0].length).trim().split(/\s{1,}/).map(function(x){ return x.trim(); });
+    }
+    celdas = celdas.filter(function(x, i){ return !(i === celdas.length-1 && x === ""); });
+
+    var valores = celdas.map(function(x){ return reValor.test(x) ? x : ""; });
+    while(valores.length && valores[valores.length-1] === "") valores.pop();
+    if(!valores.length) return;
+
+    var meses = cabecera;
+    if(!meses){
+      /* Sin cabecera solo es seguro si vienen los doce meses. */
+      if(valores.length === 12) meses = [1,2,3,4,5,6,7,8,9,10,11,12];
+      else { dudosas.push(dia); return; }
+    }
+    /* Sin tabulaciones y con celdas en blanco no se sabe a qué mes
+       corresponde cada valor: se informa la fila y no se usa. */
+    if(linea.indexOf("\t") === -1 && valores.length !== meses.length){
+      dudosas.push(dia); return;
+    }
+
+    filasTabla++;
+    valores.forEach(function(v, idx){
+      if(!v || idx >= meses.length) return;
+      pares.push([anio + "-" + ("0"+meses[idx]).slice(-2) + "-" + ("0"+dia).slice(-2), v]);
+    });
+  });
+
+  /* Se descartan fechas inexistentes (31 de febrero y similares). */
+  pares = pares.filter(function(par){
+    var t = par[0].split("-"), d = new Date(Date.UTC(+t[0], +t[1]-1, +t[2]));
+    return d.getUTCMonth() === (+t[1]-1) && d.getUTCDate() === +t[2];
+  });
+  return {pares:pares, dudosas:dudosas, huboCabecera:!!cabecera, filasTabla:filasTabla};
+}
+
+function pegarSerieUF(){
+  var caja = document.getElementById("ufPegado");
+  var sel = document.getElementById("ufPegadoAnio");
+  if(!caja) return;
+  var anio = sel ? sel.value : String(new Date().getFullYear());
+  var res = interpretarPegadoUF(caja.value, anio);
+  if(!res.pares.length){
+    avisoUF("<b>No se reconoció ninguna fecha con su valor en el texto pegado.</b> " +
+            (res.dudosas.length
+              ? "Copie también la fila de los nombres de los meses (Ene, Feb, …): el SII divide el año en dos bloques de seis meses, " +
+                "y sin esa fila no se puede saber a qué mes pertenece cada columna."
+              : "Copie la tabla del año desde la página del SII incluyendo la fila de los meses y la columna de los días, " +
+                "o pegue una lista de líneas con la fecha y el valor, por ejemplo <code>15-01-2026 39.500,25</code>."), "alerta");
+    return;
+  }
+  var previo = JSON.parse(JSON.stringify(estado.uf));
+  registrarCambio("serie UF pegada desde el SII (" + anio + ")", function(){ estado.uf = previo; });
+  var r = incorporarSerieUF(res.pares);
+  estado.ufFuente = "SII · Servicio de Impuestos Internos (pegada a mano, " + anio + ")";
+  estado.ufActualizada = new Date().toISOString();
+  recalcular(); guardarLocal(); render();
+
+  /* Se nombran los meses realmente incorporados: así se nota de inmediato
+     si solo se pegó medio año. */
+  var mesesVistos = {};
+  res.pares.forEach(function(par){ mesesVistos[par[0].slice(5,7)] = true; });
+  var nombres = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  var listaMeses = Object.keys(mesesVistos).sort().map(function(m){ return nombres[parseInt(m,10)-1]; });
+
+  avisoUF("Serie de <b>" + anio + "</b> incorporada desde el SII: <b>" + fmt(res.pares.length) + "</b> días leídos · <b>" +
+          fmt(r.nuevos) + "</b> nuevos y <b>" + fmt(r.corregidos) + "</b> corregidos. " +
+          "Meses incorporados: <b>" + listaMeses.join(", ") + "</b>." +
+          (listaMeses.length < 12 ? " Si necesita el resto del año, pegue también el otro bloque de la tabla." : "") +
+          (res.dudosas.length
+            ? " <b>No se usaron los días " + res.dudosas.join(", ") + "</b>: traían menos valores que meses y no se podía saber a qué mes correspondía cada uno. " +
+              "Vuelva a copiar la tabla desde el navegador (al copiar desde la página se conservan las columnas vacías) o corrija esos días a mano."
+            : "") +
+          " Origen registrado: SII.", res.dudosas.length ? "alerta" : "");
+}
+
 
 /* --- D · Recursos por fuente de financiamiento --- */
 PANELES.financiamiento = function(c){
   var lista = casosFiltrados();
-  if(!lista.length){ c.innerHTML = encabezadoPanel("C · Cálculo","Recursos por fuente de financiamiento","") + sinDatos("No hay casos que mostrar con los filtros aplicados."); return; }
+  if(!lista.length){ c.innerHTML = encabezadoPanel("D · Cálculo","Recursos por fuente de financiamiento","") + sinDatos("No hay casos que mostrar con los filtros aplicados."); return; }
   var t = totales(lista);
   var porFuente = agrupar(lista, function(x){ return x.fuente || "(sin fuente)"; });
   var fuentes = Object.keys(porFuente).sort(function(a,b){ return porFuente[b].valorizacion - porFuente[a].valorizacion; });
@@ -2598,7 +3186,7 @@ PANELES.financiamiento = function(c){
   });
 
   c.innerHTML =
-    encabezadoPanel("C · Cálculo", "Recursos por fuente de financiamiento",
+    encabezadoPanel("D · Cálculo", "Recursos por fuente de financiamiento",
       "Monto total a licitar y su desagregación según quién financia cada caso: fondos de solicitantes administrados por el Ministerio, presupuesto sectorial del subtítulo 22 o fondo del artículo 41, y convenios.") +
     avisoSinEtapaTecnica() +
     '<div class="kpi-row">' +
@@ -2611,9 +3199,9 @@ PANELES.financiamiento = function(c){
     '<div class="note-card"><b>Cómo se imputa cada fuente.</b> Cuando paga el solicitante, el saldo SIGFE se imputa como aporte de terceros con tope en la valorización y la diferencia va al subtítulo 22 o Fondo 41. Los casos <b>sectoriales</b> se cargan íntegros al subtítulo 22 / Fondo 41 y los de <b>convenio</b> al convenio respectivo, sin considerar el saldo SIGFE.</div>' +
     (lista.filter(function(x){ return x.folioRepetido; }).length
       ? '<div class="note-card alerta"><b>' + fmt(lista.filter(function(x){ return x.folioRepetido; }).length) +
-        " casos tienen folio repetido y su monto está contado más de una vez en estos totales.</b> Resuélvalos en la sección B antes de licitar.</div>"
+        " casos tienen folio repetido y su monto está contado más de una vez en estos totales.</b> Resuélvalos en la sección C antes de licitar.</div>"
       : "") +
-    (t.sinUF ? '<div class="note-card alerta"><b>' + t.sinUF + " casos sin UF para su fecha de ingreso.</b> Su etapa técnica quedó en cero y el total está subvalorado. Complete la serie en la sección I.</div>" : "") +
+    (t.sinUF ? '<div class="note-card alerta"><b>' + t.sinUF + " casos sin UF para su fecha de ingreso.</b> Su etapa técnica quedó en cero y el total está subvalorado. Complete la serie en la sección J.</div>" : "") +
     (t.sinSaldo ? '<div class="note-card aviso"><b>' + t.sinSaldo + " casos sin saldo SIGFE informado.</b> Se están imputando íntegramente al subtítulo 22 o Fondo 41. Solicite los saldos al analista de Programación y Control antes de cerrar el cálculo.</div>" : "") +
 
     '<div class="grid-2">' +
@@ -2649,7 +3237,7 @@ PANELES.financiamiento = function(c){
       '<div class="card"><h3>Detalle por año de ingreso</h3><div class="card-sub">La antigüedad del expediente incide en el valor por la UF aplicada</div>' +
         tablaHTML(["Año","Casos","Total a licitar","Terceros","22 / Fondo 41","Convenio"], filasAnio) + "</div>" +
     "</div>" +
-    cartucho("C — Recursos por fuente");
+    cartucho("D — Recursos por fuente");
 
   graficos.fuente = mkChart("chFuente", {
     type:"bar",
@@ -2777,6 +3365,137 @@ function mapaRegionHTML(porComuna, maximo){
     conDatos: conDatos,
     totalComunas: comunasGeo.length
   };
+}
+
+/* ------------------------------------------------------------------
+   MAPA PARA EL ARCHIVO EXPORTADO
+   El mapa de la pantalla depende de las hojas de estilo de la página.
+   Para el Excel se arma un SVG autocontenido —colores y tipografías
+   escritos en el propio dibujo— que luego se convierte a PNG.
+   ------------------------------------------------------------------ */
+function svgMapaExportable(porComuna, maximo){
+  var comunasGeo = GEO_COMUNAS[estado.region];
+  if(!comunasGeo || !comunasGeo.length) return null;
+
+  var minLon=1e9, maxLon=-1e9, minLat=1e9, maxLat=-1e9;
+  comunasGeo.forEach(function(c){
+    c.g.forEach(function(r){
+      for(var i=0;i<r.length;i+=2){
+        if(r[i] < minLon) minLon = r[i];
+        if(r[i] > maxLon) maxLon = r[i];
+        if(r[i+1] < minLat) minLat = r[i+1];
+        if(r[i+1] > maxLat) maxLat = r[i+1];
+      }
+    });
+  });
+
+  var latMedia = (minLat+maxLat)/2 * Math.PI/180;
+  var razon = ((maxLat-minLat) || 1) / (((maxLon-minLon)*Math.cos(latMedia)) || 1);
+  /* Las regiones de Chile son angostas y largas: si el dibujo saliera muy
+     alto ocuparía pantallas enteras del Excel, así que se limita el alto y
+     se angosta el ancho en la misma proporción. */
+  var ancho = 620, ALTO_MAXIMO = 740;
+  var altoMapa = Math.max(300, Math.round(ancho * razon));
+  if(altoMapa > ALTO_MAXIMO){
+    ancho = Math.max(240, Math.round(ALTO_MAXIMO / (razon || 1)));
+    altoMapa = ALTO_MAXIMO;
+  }
+  var margenSup = 76, margenInf = 92;           // título arriba, leyenda abajo
+  var alto = altoMapa + margenSup + margenInf;
+  var proj = armarProyeccion(minLon, maxLon, minLat, maxLat, ancho, altoMapa);
+
+  var indiceDatos = {};
+  Object.keys(porComuna).forEach(function(k){ indiceDatos[normalizar(k)] = k; });
+
+  var paths = "", etiquetas = "", conDatos = 0;
+  comunasGeo.forEach(function(c){
+    var nombreDatos = indiceDatos[normalizar(c.n)];
+    var g = nombreDatos ? porComuna[nombreDatos] : null;
+    if(g) conDatos++;
+    var d = "", cx=0, cy=0, mayor=-1;
+    c.g.forEach(function(r){
+      var sub = "", puntos = r.length/2;
+      var rminx=1e9, rmaxx=-1e9, rminy=1e9, rmaxy=-1e9;
+      for(var i=0;i<r.length;i+=2){
+        var pt = proj(r[i], r[i+1]);
+        sub += (i === 0 ? "M" : "L") + pt[0] + " " + pt[1];
+        if(pt[0]<rminx) rminx=pt[0];
+        if(pt[0]>rmaxx) rmaxx=pt[0];
+        if(pt[1]<rminy) rminy=pt[1];
+        if(pt[1]>rmaxy) rmaxy=pt[1];
+      }
+      d += sub + "Z";
+      if(puntos > mayor){ mayor = puntos; cx = (rminx+rmaxx)/2; cy = (rminy+rmaxy)/2; }
+    });
+    if(!d) return;
+    paths += '<path d="' + d + '" fill-rule="evenodd" fill="' +
+      (g ? colorPorMonto(g.valorizacion, maximo) : "#F1F3F6") +
+      '" stroke="#FFFFFF" stroke-width="0.7"/>';
+    if(g){
+      var oscuro = (g.valorizacion / maximo) > 0.55;
+      etiquetas += '<text x="' + cx + '" y="' + cy + '" text-anchor="middle" ' +
+        'font-family="Arial, Helvetica, sans-serif" font-size="8.5" font-weight="600" ' +
+        'fill="' + (oscuro ? "#FFFFFF" : "#1B2130") + '">' + xmlEscapar(c.n) + "</text>";
+    }
+  });
+
+  /* Leyenda: los cinco tramos de la escala, con el monto de corte. */
+  var leyenda = "", x0 = 10;
+  var anchoCaja = Math.max(48, Math.floor((ancho - 2*x0) / (ESCALA_COLOR.length + 1)));
+  for(var k=0;k<ESCALA_COLOR.length;k++){
+    var hasta = Math.round(maximo * (k+1) / ESCALA_COLOR.length);
+    leyenda += '<rect x="' + (x0 + k*anchoCaja) + '" y="' + (alto - margenInf + 34) + '" width="' + (anchoCaja-4) + '" height="11" fill="' + ESCALA_COLOR[k] + '"/>' +
+      '<text x="' + (x0 + k*anchoCaja) + '" y="' + (alto - margenInf + 59) + '" font-family="Arial, Helvetica, sans-serif" font-size="8" fill="#5B6472">hasta ' + xmlEscapar(fmtCLP(hasta)) + "</text>";
+  }
+  leyenda += '<rect x="' + (x0 + ESCALA_COLOR.length*anchoCaja) + '" y="' + (alto - margenInf + 34) + '" width="' + (anchoCaja-4) + '" height="11" fill="#F1F3F6" stroke="#D6DAE1" stroke-width="0.6"/>' +
+    '<text x="' + (x0 + ESCALA_COLOR.length*anchoCaja) + '" y="' + (alto - margenInf + 59) + '" font-family="Arial, Helvetica, sans-serif" font-size="8" fill="#5B6472">sin casos</text>';
+
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + ancho + '" height="' + alto +
+    '" viewBox="0 0 ' + ancho + " " + alto + '">' +
+    '<rect x="0" y="0" width="' + ancho + '" height="' + alto + '" fill="#FFFFFF"/>' +
+    '<text x="10" y="26" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="700" fill="#0B2545">' +
+      "Distribución territorial de la licitación · Región de " + xmlEscapar(estado.region) + "</text>" +
+    '<text x="10" y="45" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#5B6472">' +
+      "Valorización por comuna · " + xmlEscapar(fmt(conDatos)) + " de " + xmlEscapar(fmt(comunasGeo.length)) +
+      " comunas con casos en este cálculo</text>" +
+    '<text x="10" y="60" font-family="Arial, Helvetica, sans-serif" font-size="9.5" fill="#5B6472">' +
+      "DCPR · Depto. Programación y Control · Res. Ex. N° 700 de 16.08.2023</text>" +
+    '<g transform="translate(0,' + margenSup + ')">' + paths + etiquetas + "</g>" +
+    '<text x="10" y="' + (alto - margenInf + 24) + '" font-family="Arial, Helvetica, sans-serif" font-size="9" font-weight="700" fill="#0B2545">VALORIZACIÓN POR COMUNA</text>' +
+    leyenda + "</svg>";
+
+  return {svg:svg, ancho:ancho, alto:alto, conDatos:conDatos, totalComunas:comunasGeo.length};
+}
+
+/* Convierte el SVG en bytes PNG usando un lienzo. Es asíncrono porque el
+   navegador debe decodificar la imagen antes de poder dibujarla. */
+function pngDesdeSVG(svg, ancho, alto, listo, falla){
+  try{
+    if(typeof Image === "undefined" || typeof document.createElement("canvas").getContext !== "function"){
+      falla("este navegador no permite generar la imagen"); return;
+    }
+    var lienzo = document.createElement("canvas");
+    var escala = 2;                                  // el doble, para que imprima nítido
+    lienzo.width = Math.round(ancho * escala);
+    lienzo.height = Math.round(alto * escala);
+    var ctx = lienzo.getContext("2d");
+    if(!ctx){ falla("no se pudo preparar el lienzo"); return; }
+    var img = new Image();
+    img.onload = function(){
+      try{
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+        ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+        var datos = lienzo.toDataURL("image/png");
+        var base64 = datos.substring(datos.indexOf(",") + 1);
+        var bin = atob(base64), bytes = new Uint8Array(bin.length);
+        for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+        listo(bytes, lienzo.width, lienzo.height);
+      }catch(e){ falla(e.message); }
+    };
+    img.onerror = function(){ falla("el navegador no pudo leer el dibujo del mapa"); };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }catch(e){ falla(e.message); }
 }
 
 /* Mapa desde una capa GeoJSON cargada por el usuario (opcional). */
@@ -2925,7 +3644,7 @@ var TIPOS_ALERTA = [
   {id:"sin_saldo", aceptable:false, nivel:"media", titulo:"Sin saldo SIGFE informado",
    detalle:"El caso se está imputando íntegramente al subtítulo 22 o al Fondo del artículo 41. Solicite el saldo al analista de Programación y Control antes de cerrar el cálculo."},
   {id:"acceso_no_registrado", aceptable:true, nivel:"media", titulo:"Factor de acceso no aplicado",
-   detalle:"La comuna del expediente figura con factor de acceso en el resuelvo 5° de la Res. Ex. N° 700, pero no trae monto por ese concepto. Revise si corresponde aplicarlo: son 0,3 del costo inicial de pago. Edítelo en la columna Factor acceso de la tabla de abajo o cambie el modo de factores en la sección G."},
+   detalle:"La comuna del expediente figura con factor de acceso en el resuelvo 5° de la Res. Ex. N° 700, pero no trae monto por ese concepto. Revise si corresponde aplicarlo: son 0,3 del costo inicial de pago. Edítelo en la columna Factor acceso de la tabla de abajo o cambie el modo de factores en la sección H."},
   {id:"mixto_cubierto", aceptable:true, nivel:"media", titulo:"Mixto con saldo suficiente",
    detalle:"El expediente está declarado como financiamiento mixto, pero el saldo SIGFE cubre toda la valorización, de modo que no queda diferencia con cargo fiscal. Revise si corresponde clasificarlo como pagado por el solicitante."},
   {id:"convenio_sin_nombre", aceptable:true, nivel:"media", titulo:"Convenio sin identificar",
@@ -2939,9 +3658,9 @@ var TIPOS_ALERTA = [
   {id:"costo_fijo_sobre_tope", aceptable:true, nivel:"alta", titulo:"Costo fijo sobre el máximo de la Res. 700",
    detalle:"El valor declarado para el ítem de costo fijo supera las 4,44 UF que fija el resuelvo 3° para esa macroetapa, convertidas con la UF del día de ingreso del expediente. Revise el monto o el ítem imputado antes de licitar."},
   {id:"comuna_otra_region", aceptable:true, nivel:"alta", titulo:"Comuna de otra región",
-   detalle:"La comuna del expediente no pertenece a la región seleccionada, por lo que se está aplicando una etapa técnica que no le corresponde. Separe estos casos en un cálculo propio de su región."},
+   detalle:"La comuna del expediente no pertenece a la región seleccionada, por lo que se está aplicando una etapa técnica que no le corresponde. Corrija la comuna si fue un error de registro, separe estos casos en un cálculo propio de su región o elimínelos de esta licitación con el botón Eliminar de la última columna."},
   {id:"sin_uf", aceptable:false, nivel:"alta", titulo:"Sin UF para la fecha de ingreso",
-   detalle:"La etapa técnica quedó en cero y el caso está subvalorado. Complete la serie en la sección I."},
+   detalle:"La etapa técnica quedó en cero y el caso está subvalorado. Complete la serie en la sección J."},
   {id:"valor_sobre_monto_caso", aceptable:true, nivel:"media", titulo:"Valorización mayor que el monto del caso",
    detalle:"El valor unitario calculado supera el monto total registrado para el caso en el panel. Esa diferencia no tiene respaldo y debe imputarse: elija abajo si va al subtítulo 22 / Fondo 41, a convenio, o repartida entre ambos."}
 ];
@@ -2969,6 +3688,17 @@ function alertasCaso(c){
   if(estado.componentes.fijo && c.topeCostoFijo && c.costoFijo > c.topeCostoFijo) a.push("costo_fijo_sobre_tope");
   return a;
 }
+/* Alertas cuya solución puede ser sacar el expediente del cálculo:
+   un folio repetido y una comuna de otra región se corrigen editando el dato
+   o, si el expediente no corresponde a esta licitación, eliminándolo. */
+var ALERTAS_ELIMINABLES = ["folio_duplicado", "comuna_otra_region"];
+function permiteEliminar(c){
+  if(c.folioRepetido) return true;
+  for(var i=0;i<ALERTAS_ELIMINABLES.length;i++)
+    if((c.alertas || []).indexOf(ALERTAS_ELIMINABLES[i]) > -1) return true;
+  return false;
+}
+
 /* Una alerta con visto bueno queda registrada pero deja de contar como pendiente. */
 function alertaAceptada(c, id){
   return !!(c.alertasOk && c.alertasOk.indexOf(id) > -1);
@@ -3007,7 +3737,7 @@ function montoAlerta(id, c){
 
 PANELES.alertas = function(c){
   var lista = casosFiltrados();
-  if(!lista.length){ c.innerHTML = encabezadoPanel("B · Cálculo","Alertas de financiamiento","") + sinDatos("No hay casos que revisar."); return; }
+  if(!lista.length){ c.innerHTML = encabezadoPanel("C · Cálculo","Alertas de financiamiento","") + sinDatos("No hay casos que revisar."); return; }
 
   var porTipo = {}, aceptadas = 0;
   lista.forEach(function(caso){
@@ -3034,18 +3764,18 @@ PANELES.alertas = function(c){
   });
 
   if(!ids.length){
-    c.innerHTML = encabezadoPanel("B · Cálculo","Alertas de financiamiento",
+    c.innerHTML = encabezadoPanel("C · Cálculo","Alertas de financiamiento",
       "Revisión de las condiciones que pueden alterar la imputación de recursos antes de licitar.") +
       (estado.foliosSinPanel.length
         ? '<div class="note-card alerta"><b>' + fmt(estado.foliosSinPanel.length) +
-          " folios de la lista no están en el panel y no forman parte de este cálculo.</b> Resuélvalos en la sección A antes de licitar.</div>"
+          " folios de la lista no están en el panel y no forman parte de este cálculo.</b> Resuélvalos en la sección B antes de licitar.</div>"
         : "") +
       (lista.filter(function(x){ return x.alertas.length; }).length
         ? '<div class="note-card"><b>' + fmt(lista.filter(function(x){ return x.alertas.length; }).length) +
           " casos tuvieron alertas que quedaron con visto bueno.</b> Siguen registradas en el Excel con su marca de revisión.</div>"
         : "") +
       '<div class="note-card"><b>Sin alertas pendientes.</b> Los ' + fmt(lista.length) + " casos revisados tienen su financiamiento resuelto: saldo SIGFE donde corresponde, fuente declarada y UF disponible para la fecha de ingreso.</div>" +
-      cartucho("B — Alertas de financiamiento");
+      cartucho("C — Alertas de financiamiento");
     return;
   }
 
@@ -3079,8 +3809,10 @@ PANELES.alertas = function(c){
           '<input type="checkbox" class="vb" data-vb="' + idx + '" data-alerta="' + id + '"' + (ok ? " checked" : "") + ">" +
           '<span class="vb-texto">' + (ok ? "revisada" : "visto bueno") + "</span></label>";
       }).join(" ") + "</td>" +
-      "<td>" + (x.folioRepetido
-        ? '<button class="btn-mini peligro" data-eliminar="' + idx + '" title="Quitar este expediente del cálculo">Eliminar</button>'
+      "<td>" + (permiteEliminar(x)
+        ? '<button class="btn-mini peligro" data-eliminar="' + idx + '" title="' +
+          (x.folioRepetido ? "Quitar este expediente del cálculo" : "Quitar del cálculo el expediente de otra región") +
+          '">Eliminar</button>'
         : "") + "</td>";
   });
 
@@ -3096,11 +3828,11 @@ PANELES.alertas = function(c){
   var avisoPendientes = estado.foliosSinPanel.length
     ? '<div class="note-card alerta"><b>' + fmt(estado.foliosSinPanel.length) +
       (estado.foliosSinPanel.length === 1 ? " folio de la lista no está en el panel" : " folios de la lista no están en el panel") +
-      " y no forman parte de este cálculo.</b> Resuélvalos en la sección A antes de licitar.</div>"
+      " y no forman parte de este cálculo.</b> Resuélvalos en la sección B antes de licitar.</div>"
     : "";
 
   c.innerHTML =
-    encabezadoPanel("B · Cálculo", "Alertas de financiamiento",
+    encabezadoPanel("C · Cálculo", "Alertas de financiamiento",
       "La planilla original marcaba los casos con saldo SIGFE mayor al valor pagado. Aquí esa revisión se amplía a todas las situaciones que alteran la imputación de recursos.") +
     avisoPendientes +
     avisoDuplicados +
@@ -3141,7 +3873,7 @@ PANELES.alertas = function(c){
       tablaHTML(["Folio","Comuna","Fecha ingreso","Fuente","Convenio","Factor acceso","Valorización","Costo a pagar","Saldo SIGFE","Alertas",""], filas) +
     "</div>" +
     '<div class="note-card"><b>Base normativa de la revisión.</b> El resuelvo 7° de la Res. Ex. N° 700 fija el pago del cupón dentro de los 10 días hábiles siguientes a su emisión, y el 8° condiciona el inicio del saneamiento a ese pago. El 9° ordena restituir las sumas no imputadas cuando el procedimiento no prospera, y el 10° dispone que los saldos no utilizados se transfieran a una cuenta determinada por el Ministerio.</div>' +
-    cartucho("B — Alertas de financiamiento");
+    cartucho("C — Alertas de financiamiento");
 
   Array.prototype.forEach.call(c.querySelectorAll("[data-eliminar]"), function(btn){
     btn.addEventListener("click", function(){
@@ -3256,7 +3988,7 @@ PANELES.mapa = function(c){
   var listaMapa = estado.casos.filter(function(x){
     return filtro.fuente === "todas" || x.fuente === filtro.fuente;
   });
-  if(!listaMapa.length){ c.innerHTML = encabezadoPanel("E · Análisis","Mapa comunal","") + sinDatos("No hay casos que mostrar."); return; }
+  if(!listaMapa.length){ c.innerHTML = encabezadoPanel("F · Análisis","Mapa comunal","") + sinDatos("No hay casos que mostrar."); return; }
 
   var t = totales(listaMapa);
   var porComuna = agrupar(listaMapa, function(x){ return x.comuna || "(sin comuna)"; });
@@ -3286,7 +4018,7 @@ PANELES.mapa = function(c){
   var top = comunas.slice(0,14);
 
   c.innerHTML =
-    encabezadoPanel("E · Análisis", "Mapa comunal",
+    encabezadoPanel("F · Análisis", "Mapa comunal",
       "Distribución del monto a licitar en las comunas de la región " + estado.region + ". Haga clic en una comuna para filtrar todo el cálculo; vuelva a hacer clic para quitar el filtro.") +
     '<div class="card"><h3>Monto a licitar por comuna</h3>' +
       '<div class="card-sub">' + (mapa ? "Intensidad según monto · " + mapa.conDatos + " de " + mapa.totalComunas + " comunas de la región con casos en este cálculo · " + origen
@@ -3313,7 +4045,7 @@ PANELES.mapa = function(c){
       tablaHTML(["Comuna","Casos","Total a licitar","Participación","Promedio por caso","Aporte terceros","Cargo fiscal","Factor de acceso Res. 700"], filas, totalFila) +
     "</div>" +
     '<div class="note-card">Cartografía comunal de referencia incorporada en el archivo, simplificada para su despliegue en pantalla. Sirve para leer la distribución del monto, no para determinar deslindes ni superficies.</div>' +
-    cartucho("E — Mapa comunal");
+    cartucho("F — Mapa comunal");
 
   conectarClicComuna(c);
   activarZoomMapa();
@@ -3427,7 +4159,7 @@ PANELES.relato = function(c){
   var listaMapa = estado.casos.filter(function(x){
     return filtro.fuente === "todas" || x.fuente === filtro.fuente;
   });
-  if(!listaMapa.length){ c.innerHTML = encabezadoPanel("F · Análisis","Relato territorial","") + sinDatos("No hay casos que relatar."); return; }
+  if(!listaMapa.length){ c.innerHTML = encabezadoPanel("G · Análisis","Relato territorial","") + sinDatos("No hay casos que relatar."); return; }
 
   var t = totales(listaMapa);
   var porComuna = agrupar(listaMapa, function(x){ return x.comuna || "(sin comuna)"; });
@@ -3479,7 +4211,7 @@ PANELES.relato = function(c){
   var top = comunas.slice(0,14);
 
   c.innerHTML =
-    encabezadoPanel("F · Análisis", "Relato territorial",
+    encabezadoPanel("G · Análisis", "Relato territorial",
       "Qué explica la distribución del monto entre comunas y qué conviene mirar antes de licitar.") +
     '<div class="lede">' + lede + "</div>" +
 
@@ -3520,7 +4252,7 @@ PANELES.relato = function(c){
         fmtCLP(mayorCargaFiscal.monto) + " debe financiarse con el subtítulo 22, el Fondo 41 o convenios.</div>" +
       '<div class="chart-wrap"><canvas id="ch100"></canvas></div>' +
     "</div>" +
-    cartucho("F — Relato territorial");
+    cartucho("G — Relato territorial");
 
   graficos.dispersion = mkChart("chDispersion", {
     type:"bubble",
@@ -3567,7 +4299,7 @@ PANELES.relato = function(c){
 PANELES.detalle = function(c){
   var r = RES700[estado.region];
   c.innerHTML =
-    encabezadoPanel("D · Cálculo", "Detalle y exportación",
+    encabezadoPanel("E · Cálculo", "Detalle y exportación",
       "Valor unitario de cada solicitud de regularización. Las celdas en crema son editables: el saldo SIGFE, el costo a pagar y los factores se pueden corregir aquí y todo se recalcula al instante.") +
     '<div class="formula"><span class="f-titulo">Valor unitario de cada solicitud · región ' + estado.region + "</span>" +
       (estado.componentes.tecnica ? '<span class="f-linea"><b>Etapa técnica</b> = ' + (r.tecnica === null ? "no fijada por la Res. 700 para esta región" : fmtUF(r.tecnica) + " UF × UF del día de ingreso") + "</span>" : "") +
@@ -3584,7 +4316,7 @@ PANELES.detalle = function(c){
       "</div>" +
       '<div id="zonaTabla"></div>' +
     "</div>" +
-    cartucho("F — Detalle y exportación");
+    cartucho("E — Detalle y exportación");
 
   pintarTablaDetalle();
   var buscador = document.getElementById("buscador");
@@ -3592,7 +4324,8 @@ PANELES.detalle = function(c){
   document.getElementById("btnExportar").addEventListener("click", exportarExcel);
 };
 
-/* Nombres de las macroetapas activas, en el orden en que se muestran. */
+/* Nombre de la macroetapa elegida. Se conserva como lista porque el detalle
+   y la exportación arman sus columnas recorriéndola. */
 function etiquetasComponentes(){
   var e = [];
   if(estado.componentes.tecnica) e.push("etapa técnica");
@@ -3749,7 +4482,10 @@ function crearZip(archivos){
   function u32(v){ return [v & 255, (v>>8) & 255, (v>>16) & 255, (v>>24) & 255]; }
 
   archivos.forEach(function(a){
-    var nombre = aBytes(a.nombre), datos = aBytes(a.contenido), suma = crc32(datos);
+    var nombre = aBytes(a.nombre);
+    /* El contenido puede ser texto (los XML) o bytes (la imagen del mapa). */
+    var datos = (a.contenido instanceof Uint8Array) ? a.contenido : aBytes(a.contenido);
+    var suma = crc32(datos);
     var encabezado = [].concat([0x50,0x4b,0x03,0x04], u16(20), u16(0), u16(0), u16(0), u16(0),
       u32(suma), u32(datos.length), u32(datos.length), u16(nombre.length), u16(0));
     partes.push(new Uint8Array(encabezado), nombre, datos);
@@ -3857,12 +4593,37 @@ function hojaXML(hoja){
   hoja.filas.forEach(function(f){ if(f && f.length > maxCol) maxCol = f.length; });
   var rango = "A1:" + letraColumna(maxCol) + Math.max(1, hoja.filas.length);
 
+  /* Si la hoja lleva imagen, se declara el dibujo y se agrega el espacio
+     de nombres de relaciones que exige el formato. */
+  var dibujo = hoja.imagen ? '<drawing r:id="rId1"/>' : "";
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +
+    ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<dimension ref="' + rango + '"/>' +
     '<sheetViews><sheetView workbookViewId="0"/></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="15"/>' +
-    cols + "<sheetData>" + filas + "</sheetData></worksheet>";
+    cols + "<sheetData>" + filas + "</sheetData>" + dibujo + "</worksheet>";
+}
+
+/* Dibujo de una imagen anclada a una celda. Excel mide en EMU: 9.525 por píxel. */
+var EMU_POR_PIXEL = 9525;
+function dibujoXML(img, idRel){
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"' +
+    ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+    '<xdr:oneCellAnchor>' +
+      '<xdr:from><xdr:col>' + (img.col || 1) + '</xdr:col><xdr:colOff>0</xdr:colOff>' +
+        '<xdr:row>' + (img.fila || 1) + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>' +
+      '<xdr:ext cx="' + Math.round(img.ancho * EMU_POR_PIXEL) + '" cy="' + Math.round(img.alto * EMU_POR_PIXEL) + '"/>' +
+      '<xdr:pic>' +
+        '<xdr:nvPicPr><xdr:cNvPr id="2" name="Mapa comunal" descr="Mapa comunal de la licitación"/>' +
+          '<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+        '<xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="' + idRel + '"/>' +
+          '<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
+        '<xdr:spPr><a:xfrm><a:off x="0" y="0"/>' +
+          '<a:ext cx="' + Math.round(img.ancho * EMU_POR_PIXEL) + '" cy="' + Math.round(img.alto * EMU_POR_PIXEL) + '"/></a:xfrm>' +
+          '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>' +
+      "</xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>";
 }
 
 /* Arma el libro completo y devuelve los bytes del archivo .xlsx */
@@ -3875,6 +4636,10 @@ function construirLibro(hojas){
     hojas.map(function(h,i){
       return '<Override PartName="/xl/worksheets/sheet' + (i+1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
     }).join("") +
+    hojas.map(function(h,i){
+      return h.imagen ? '<Override PartName="/xl/drawings/drawing' + (i+1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : "";
+    }).join("") +
+    (hojas.some(function(h){ return !!h.imagen; }) ? '<Default Extension="png" ContentType="image/png"/>' : "") +
     '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
     "</Types>";
 
@@ -3907,6 +4672,21 @@ function construirLibro(hojas){
   ];
   hojas.forEach(function(h,i){
     archivos.push({nombre:"xl/worksheets/sheet" + (i+1) + ".xml", contenido:hojaXML(h)});
+    if(h.imagen){
+      var nImg = "imagen" + (i+1) + ".png";
+      archivos.push({nombre:"xl/media/" + nImg, contenido:h.imagen.bytes});
+      archivos.push({nombre:"xl/drawings/drawing" + (i+1) + ".xml", contenido:dibujoXML(h.imagen, "rId1")});
+      archivos.push({nombre:"xl/drawings/_rels/drawing" + (i+1) + ".xml.rels",
+        contenido:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/' + nImg + '"/>' +
+          "</Relationships>"});
+      archivos.push({nombre:"xl/worksheets/_rels/sheet" + (i+1) + ".xml.rels",
+        contenido:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing' + (i+1) + '.xml"/>' +
+          "</Relationships>"});
+    }
   });
   return crearZip(archivos);
 }
@@ -3948,7 +4728,7 @@ function exportarExcel(){
     return normalizar(String(c.convenioNombre || "").trim() || "(convenio sin identificar)");
   }
   lista.forEach(function(c, i){
-    var fila = [null, N(i+1), C(c.folio), T(c.solicitante), C(formatearRut(c.rut)), T(c.comuna),
+    var fila = [null, N(i+1), C(c.folio), T(c.solicitante), C(rutConDV(c.rut, c.dv)), T(c.comuna),
       T(provinciaDeComuna(c.comuna) || "sin dato"), C(c.zona || "sin dato"),
       T(c.fuente), M(c.superficie), M(c.acceso), M(c.etapa), M(c.valorizacion),
       M(c.tercero), M(c.f41)];
@@ -3998,7 +4778,7 @@ function exportarExcel(){
     [null, {v:"Regularización de la pequeña propiedad raíz · DL N° 2.695/79 · Res. Ex. N° 700 de 16.08.2023"}],
     [],
     [null, T("Región del proceso"), T(estado.region)],
-    [null, T("Etapas valorizadas"), T(etiquetasComponentes().join(", ") || "ninguna")],
+    [null, T("Etapa valorizada"), T(etiquetasComponentes().join(", ") || "ninguna")],
     [null, T("Etapa técnica (UF)"), T(r.tecnica === null ? "no fijada" : fmtUF(r.tecnica))],
     [null, T("Publicación (UF)"), T(fmtUF(r.publicacion))],
     [null, T("Costo fijo (UF)"), T(fmtUF(r.fijo))],
@@ -4082,20 +4862,81 @@ function exportarExcel(){
     filas: alertas
   };
 
-  /* ---------------- Descarga ---------------- */
-  try{
-    var bytes = construirLibro([hojaResumen, hojaDetalle, hojaAlertas]);
-    var blob = new Blob([bytes], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    var sello = hoy.getFullYear() + ("0"+(hoy.getMonth()+1)).slice(-2) + ("0"+hoy.getDate()).slice(-2);
-    a.href = url;
-    a.download = "Calculo_licitacion_" + estado.region.replace(/[^A-Za-z0-9]+/g,"_") + "_" + sello + ".xlsx";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
-  }catch(err){
-    alert("No fue posible generar el archivo: " + err.message);
+  /* ---------------- HOJA MAPA COMUNAL ----------------
+     Lleva el mapa como imagen y, debajo, la misma información en tabla
+     para que los montos se puedan leer y sumar. */
+  var maximoComuna = 0;
+  Object.keys(porComuna).forEach(function(k){
+    if(porComuna[k].valorizacion > maximoComuna) maximoComuna = porComuna[k].valorizacion;
+  });
+  var dibujoMapa = svgMapaExportable(porComuna, maximoComuna);
+
+  function hojaMapa(imagen, nota){
+    var filasMapa = [[], [null, TI("MAPA COMUNAL DE LA LICITACIÓN")],
+      [null, {v:"Región de " + estado.region + " · valorización por comuna · " + fechaLegible(hoy)}]];
+    /* Se dejan filas libres donde se ancla la imagen. */
+    var filasImagen = imagen ? Math.ceil(imagen.alto / 20) + 2 : 0;
+    for(var q=0;q<filasImagen;q++) filasMapa.push([]);
+    if(nota) filasMapa.push([null, T(nota)], []);
+    var filaEncMapa = filasMapa.length + 1;
+    filasMapa.push([null, E("COMUNA"), E("PROVINCIA"), E("CASOS"), E("TOTAL A LICITAR"),
+      E("APORTE TERCERO"), E("APORTE 22/ FONDO 41"), E("CONVENIO"), E("PARTICIPACIÓN")]);
+    Object.keys(porComuna).sort(function(a,b){ return porComuna[b].valorizacion - porComuna[a].valorizacion; })
+      .forEach(function(k){
+        var g = porComuna[k];
+        filasMapa.push([null, T(k), T(provinciaDeComuna(k) || "sin dato"), N(g.casos),
+          M(g.valorizacion), M(g.tercero), M(g.f41), M(g.convenio),
+          T(t.valorizacion ? (Math.round(g.valorizacion / t.valorizacion * 1000)/10).toString().replace(".",",") + "%" : "—")]);
+      });
+    filasMapa.push([null, TL("TOTAL"), TL(""), {v:t.casos, t:"n", s:5}, TM(t.valorizacion),
+      TM(t.tercero), TM(t.f41), TM(t.convenio), TL("100%")]);
+    var altosMapa = {}; altosMapa[filaEncMapa] = 31.5;
+    var h = {
+      nombre: "MAPA COMUNAL",
+      altos: altosMapa,
+      anchos: [{col:2,ancho:28},{col:3,ancho:24},{col:4,ancho:10},{col:5,ancho:18},
+               {col:6,ancho:18},{col:7,ancho:20},{col:8,ancho:18},{col:9,ancho:16}],
+      filas: filasMapa
+    };
+    if(imagen) h.imagen = {bytes:imagen.bytes, ancho:imagen.ancho, alto:imagen.alto, col:1, fila:3};
+    return h;
   }
+
+  /* ---------------- Descarga ---------------- */
+  var sello = hoy.getFullYear() + ("0"+(hoy.getMonth()+1)).slice(-2) + ("0"+hoy.getDate()).slice(-2);
+  function entregar(hojas){
+    try{
+      var bytes = construirLibro(hojas);
+      var blob = new Blob([bytes], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = "Calculo_licitacion_" + estado.region.replace(/[^A-Za-z0-9]+/g,"_") + "_" + sello + ".xlsx";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+    }catch(err){
+      alert("No fue posible generar el archivo: " + err.message);
+    }
+  }
+
+  if(!dibujoMapa){
+    /* Sin cartografía de la región el mapa no se puede dibujar: va la tabla. */
+    entregar([hojaResumen, hojaDetalle, hojaMapa(null,
+      "No hay cartografía embebida para la región de " + estado.region + ": la distribución va solo en tabla."), hojaAlertas]);
+    return;
+  }
+
+  /* El dibujo del mapa se convierte a imagen antes de armar el libro. */
+  pngDesdeSVG(dibujoMapa.svg, dibujoMapa.ancho, dibujoMapa.alto, function(bytes, anchoPx, altoPx){
+    entregar([hojaResumen, hojaDetalle, hojaMapa({
+      bytes: bytes,
+      ancho: dibujoMapa.ancho,      /* se inserta al tamaño del dibujo */
+      alto: dibujoMapa.alto
+    }, null), hojaAlertas]);
+  }, function(motivo){
+    entregar([hojaResumen, hojaDetalle, hojaMapa(null,
+      "El mapa no pudo incrustarse como imagen (" + motivo + "): la distribución territorial va en la tabla de abajo."), hojaAlertas]);
+  });
 }
 
 
@@ -4206,7 +5047,7 @@ function render(){
     var bloqueada = requiereDatos && (!hayDatos || hayFoliosSinResolver());
     b.classList.toggle("no-disponible", bloqueada);
     b.title = !hayDatos && requiereDatos ? "Disponible al cargar los casos a licitar"
-      : (bloqueada ? "Resuelva los folios sin coincidencia en la sección A" : "");
+      : (bloqueada ? "Resuelva los folios sin coincidencia en la sección B" : "");
     var badge = b.querySelector(".nav-badge");
     if(id === "alertas" && conAlerta){
       if(!badge){ badge = document.createElement("span"); badge.className = "nav-badge"; b.appendChild(badge); }
@@ -4265,6 +5106,7 @@ document.getElementById("overlay").addEventListener("click", function(){
 
 /* Arranque */
 construirNav();
+cargarCredenciales();
 cargarLocal();
 recalcular();
 poblarFiltros();
