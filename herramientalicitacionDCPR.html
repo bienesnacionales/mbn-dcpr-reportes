@@ -218,6 +218,8 @@ tfoot td{position:sticky;bottom:0;background:#F0F3F7;font-weight:700;padding:8px
 .paso.clicable:hover .p-cab h4{text-decoration-color:var(--azul-linea);}
 
 /* Resumen del flujo de trabajo */
+.aviso-escala{margin:10px 0;padding:11px 13px;border:1px solid var(--rojo);border-left:3px solid var(--rojo);
+  border-radius:3px;background:#FDF3F3;font-size:12px;line-height:1.55;color:var(--texto);}
 /* --- Bloques de la sección de la Unidad de Fomento --- */
 .sub-bloque{margin-top:14px;padding:13px 14px;border:1px solid var(--linea);
   border-left:3px solid var(--azul-medio);background:#F7F8FA;border-radius:3px;}
@@ -443,6 +445,41 @@ function provinciaDeComuna(comuna){
 }
 
 /* RUT con guion y dígito verificador: 12345678-9. */
+/* Dígito verificador del RUT por el módulo 11: se multiplican los
+   dígitos del cuerpo, de derecha a izquierda, por la serie 2,3,4,5,6,7
+   que se repite; el resto de dividir la suma por 11 se resta de 11, y
+   los resultados 11 y 10 se escriben 0 y K.
+   Desde que el archivo exportado lleva el RUT con su dígito, ese dato
+   identifica a una persona en un acto administrativo: comprobarlo no
+   cuesta nada y evita arrastrar un error de digitación del panel. */
+function dvDeRut(cuerpo){
+  var n = String(cuerpo).replace(/[^0-9]/g, "");
+  if(!n) return null;
+  var suma = 0, factor = 2;
+  for(var i = n.length - 1; i >= 0; i--){
+    suma += parseInt(n.charAt(i), 10) * factor;
+    factor = (factor === 7) ? 2 : factor + 1;
+  }
+  var resto = 11 - (suma % 11);
+  if(resto === 11) return "0";
+  if(resto === 10) return "K";
+  return String(resto);
+}
+
+/* Devuelve null si el RUT está bien o no hay con qué comprobarlo, y el
+   dígito que correspondía si no calza. */
+function rutDVIncorrecto(rutValor, dvValor){
+  var completo = rutConDV(rutValor, dvValor);
+  if(!completo || completo.indexOf("-") < 1) return null;
+  var partes = completo.split("-");
+  var cuerpo = partes[0].replace(/[^0-9]/g, "");
+  var dv = partes[1].toUpperCase();
+  /* Un cuerpo demasiado corto no es un RUT: no se juzga. */
+  if(cuerpo.length < 7 || !/^[0-9K]$/.test(dv)) return null;
+  var esperado = dvDeRut(cuerpo);
+  return (esperado && esperado !== dv) ? esperado : null;
+}
+
 /* RUT con guion y dígito verificador.
    El panel trae el cuerpo y el DV en columnas separadas: se concatenan con un
    guion. Si el RUT ya viene con guion, se respeta tal cual y se ignora la
@@ -510,6 +547,7 @@ var estado = {
   permitirExterno: false, // autoriza consultar un servicio no oficial de UF
   ufFuente: "",           // de dónde vino la última actualización de la serie
   ufActualizada: "",      // cuándo se actualizó
+  ufDudosas: {},          // días de la serie que no calzan con sus vecinos
   /* Etapas que se incluyen en el valor unitario (resuelvo 2° de la Res. 700). */
   componentes: {tecnica:true, publicacion:false, fijo:false, inscripcion:false},
   costoFijoItem: "",      // gasto al que corresponde el costo fijo
@@ -577,17 +615,68 @@ function campoFecha(attrs, valor){
     ' placeholder="dd-mm-aaaa" value="' + (valor ? fechaLegible(valor) : "") + '">';
 }
 
+/* En Chile el punto separa los miles y la coma los decimales, pero los
+   servicios del Estado devuelven a veces el punto como decimal. Cuando
+   viene un solo punto hay que decidir cuál de los dos es, y equivocarse
+   divide o multiplica el valor por mil: "32.475" son treinta y dos mil
+   cuatrocientos setenta y cinco pesos, no 32 con 475 milésimas.
+
+   La regla: un punto es separador de miles cuando agrupa exactamente de
+   a tres dígitos y la parte entera no empieza en cero. Así "32.475" y
+   "1.234.567" se leen como miles, mientras "7.52", "0.300" y "32475.48"
+   se leen como decimales. */
+/* ¿El signo dado agrupa de a tres, como separador de miles? Se admiten
+   ceros a la izquierda ("07.500"), que aparecen en celdas de Excel con
+   formato de texto. */
+function esSeparadorDeMiles(s, signo){
+  var e = signo === "." ? "\\." : ",";
+  return new RegExp("^0*[1-9]\\d{0,2}(" + e + "\\d{3})+$").test(s);
+}
+
+/* Un texto con dos o más veces el mismo signo solo puede ser una cifra
+   con separadores de miles. Si no agrupa de a tres —"1.23.456",
+   "32.475.", "1,5,7"— está mal escrito, y leer de ahí un número sería
+   inventarlo: se devuelve cero, que la herramienta ya trata como dato
+   faltante y señala. */
+function puntuacionIncoherente(s, signo){
+  var veces = s.split(signo).length - 1;
+  return veces > 1 && !esSeparadorDeMiles(s, signo);
+}
+
 function aNumero(v){
   if(v === null || v === undefined || v === "") return 0;
   if(typeof v === "number") return isFinite(v) ? v : 0;
-  var s = String(v).replace(/\$/g,"").replace(/\s/g,"");
-  if(s.indexOf(",") > -1 && s.indexOf(".") > -1) s = s.replace(/\./g,"").replace(",",".");
-  else if(s.indexOf(",") > -1) s = s.replace(",",".");
+  var s = String(v).replace(/\$/g,"").replace(/\s/g,"").replace(/\u00A0/g,"");
+  var negativo = /^-/.test(s);
+  if(negativo) s = s.slice(1);
+  if(s.indexOf(",") > -1 && s.indexOf(".") > -1){
+    /* Con ambos signos, el último que aparece es el decimal. */
+    if(s.lastIndexOf(",") > s.lastIndexOf(".")) s = s.replace(/\./g,"").replace(",",".");
+    else s = s.replace(/,/g,"");
+  }
+  else if(s.indexOf(",") > -1){
+    /* Una coma sola es decimal a la chilena, salvo que agrupe de a tres
+       como separador de miles del formato inglés: "1,234,567". */
+    if(puntuacionIncoherente(s, ",")) return 0;
+    if(esSeparadorDeMiles(s, ",")) s = s.replace(/,/g,"");
+    else s = s.replace(",",".");
+  }
+  else if(s.indexOf(".") > -1){
+    if(puntuacionIncoherente(s, ".")) return 0;
+    if(esSeparadorDeMiles(s, ".")) s = s.replace(/\./g,"");
+  }
   var n = parseFloat(s);
-  return isNaN(n) ? 0 : n;
+  if(!isFinite(n)) return 0;
+  return negativo ? -n : n;
 }
 function fmt(n){ if(n===null||n===undefined) return "s/i"; return new Intl.NumberFormat('es-CL').format(Math.round(n)); }
 function fmtCLP(n){ return "$" + new Intl.NumberFormat('es-CL').format(Math.round(n||0)); }
+/* Muestra el valor tal como quedó en la serie, con los decimales que
+   tenga. Redondearlo a dos escondería justamente el error: 32,475
+   aparecería como 32,48 y no se reconocería el valor original. */
+function fmtUFExacto(n){
+  return new Intl.NumberFormat('es-CL',{minimumFractionDigits:2, maximumFractionDigits:5}).format(n);
+}
 function fmtUF(n){ return new Intl.NumberFormat('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n); }
 function pct(parte, total){ return total ? (Math.round(parte/total*1000)/10).toString().replace(".",",") + "%" : "—"; }
 function escapar(t){ return String(t===null||t===undefined?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
@@ -595,7 +684,10 @@ function escapar(t){ return String(t===null||t===undefined?"":t).replace(/&/g,"&
 function aFecha(v){
   if(!v) return null;
   if(v instanceof Date && !isNaN(v.getTime())) return v;
-  if(typeof v === "number"){ return new Date(Date.UTC(1899,11,30).valueOf() + v*86400000); }
+  /* El serial de Excel se arma en hora local, porque claveFecha lee la
+     fecha con los captadores locales: mezclarlos corre un día entero en
+     cualquier huso al oeste de Greenwich, Chile incluido. */
+  if(typeof v === "number"){ return new Date(1899, 11, 30 + v); }
   var s = String(v).trim();
   var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if(m) return new Date(parseInt(m[1],10), parseInt(m[2],10)-1, parseInt(m[3],10));
@@ -618,13 +710,234 @@ function fechaLegible(v){
   return ("0"+d.getDate()).slice(-2) + "-" + ("0"+(d.getMonth()+1)).slice(-2) + "-" + d.getFullYear();
 }
 /* UF del día; si falta, usa el día hábil anterior más cercano. */
+/* ==================================================================
+   AUDITORÍA DE LA SERIE DE UF
+   Un valor mal leído no se nota: produce un monto más bajo y el
+   cálculo sigue andando. Esta revisión compara cada día con los días
+   vecinos de la propia serie. La UF se reajusta día a día en
+   fracciones de un por ciento, así que un salto grande entre fechas
+   cercanas solo puede ser un error de lectura, casi siempre el punto
+   de miles tomado como decimal, que divide el valor por mil.
+   ================================================================== */
+
+/* Un día solo sirve de referencia para otro si está cerca en el
+   calendario: la UF se reajusta a diario, pero entre dos fechas lejanas
+   la diferencia puede ser legítima y enorme. */
+var VENTANA_VECINOS = 45;          // días
+var UF_MINIMA_PLAUSIBLE = 1000;    // margen prudente, no cifra normativa
+var UF_ANIO_MINIMO = 2000;         // antes de esa fecha la UF sí valía poco
+
+function diasEntre(claveA, claveB){
+  var a = new Date(claveA + "T12:00:00Z").getTime();
+  var b = new Date(claveB + "T12:00:00Z").getTime();
+  return Math.abs(b - a) / 86400000;
+}
+
+/* ------------------------------------------------------------------
+   AUDITORÍA DE LAS FECHAS DE INGRESO
+
+   La fecha de ingreso determina qué UF se aplica, de modo que una
+   fecha mal leída produce un monto equivocado que se ve perfectamente
+   normal. Dos controles:
+
+   a) Fechas imposibles. El DL N° 2.695 es de 1979, así que ningún
+      expediente de regularización puede haber ingresado antes, y
+      ninguno puede ingresar en el futuro.
+
+   b) Columna en formato mes/día. Si el archivo trae las fechas a la
+      estadounidense y se leen a la chilena, los días hasta 12 quedan
+      con mes y día invertidos en silencio, y los días 13 en adelante
+      desbordan el mes y arrojan la fecha a años futuros. El desborde
+      se delata solo; la inversión silenciosa se detecta por lote.
+   ------------------------------------------------------------------ */
+var ANIO_DL2695 = 1979;
+
+function fechaImplausible(clave){
+  if(!clave || !/^\d{4}-\d{2}-\d{2}$/.test(clave)) return null;
+  var hoy = new Date();
+  var hoyClave = hoy.getFullYear() + "-" + ("0"+(hoy.getMonth()+1)).slice(-2) + "-" + ("0"+hoy.getDate()).slice(-2);
+  if(clave > hoyClave) return "futura";
+  if(parseInt(clave.slice(0,4), 10) < ANIO_DL2695) return "anterior";
+  return null;
+}
+
+/* Revisión por lote: en un conjunto real de expedientes los días del
+   mes se reparten por todo el calendario. Que ninguno pase del 12 es
+   prácticamente imposible por azar, y es justo lo que ocurre cuando la
+   columna viene en formato mes/día. */
+function revisarFechasIngreso(){
+  var conFecha = estado.casos.filter(function(c){ return c.fecha && /^\d{4}-\d{2}-\d{2}$/.test(c.fecha); });
+  var implausibles = [];
+  conFecha.forEach(function(c){
+    var m = fechaImplausible(c.fecha);
+    if(m) implausibles.push({folio:c.folio, fecha:c.fecha, motivo:m});
+  });
+
+  var sospechaMesDia = false, diasDistintos = {};
+  conFecha.forEach(function(c){ diasDistintos[parseInt(c.fecha.slice(8,10), 10)] = true; });
+  var maxDia = 0;
+  Object.keys(diasDistintos).forEach(function(d){ if(+d > maxDia) maxDia = +d; });
+  /* Con quince expedientes o más, que ningún día pase del 12 delata la
+     inversión. Con menos, el azar lo explica y no se afirma nada. */
+  if(conFecha.length >= 15 && maxDia <= 12) sospechaMesDia = true;
+
+  return {total:conFecha.length, implausibles:implausibles, sospechaMesDia:sospechaMesDia, maxDia:maxDia};
+}
+
+function revisarSerieUF(){
+  var fechas = Object.keys(estado.uf).sort();
+  var hallazgos = [];
+  if(!fechas.length) return hallazgos;
+
+  fechas.forEach(function(f, i){
+    var v = estado.uf[f];
+    if(!(v > 0)) return;
+
+    /* Referencia: la mediana de hasta tres días a cada lado, pero solo de
+       los que estén CERCA EN EL CALENDARIO. Tomar la entrada contigua del
+       arreglo sin mirar la fecha es un error: en una serie que mezcle un
+       tramo de los años ochenta con uno actual, los dos valores de la
+       frontera son correctos y su razón ronda justamente el factor mil,
+       de modo que la auditoría los tomaría por mal leídos y los dañaría.
+       Se usa la mediana y no el promedio porque, si un vecino también
+       viene mal, el promedio quedaría arrastrado. */
+    var vecinos = [];
+    for(var d = 1; d <= 3; d++){
+      if(i - d >= 0 && diasEntre(fechas[i-d], f) <= VENTANA_VECINOS) vecinos.push(estado.uf[fechas[i-d]]);
+      if(i + d < fechas.length && diasEntre(f, fechas[i+d]) <= VENTANA_VECINOS) vecinos.push(estado.uf[fechas[i+d]]);
+    }
+    vecinos = vecinos.filter(function(x){ return x > 0; }).sort(function(a,b){ return a - b; });
+
+    var referencia = 0;
+    if(vecinos.length){
+      var mitad = Math.floor(vecinos.length / 2);
+      referencia = (vecinos.length % 2) ? vecinos[mitad] : (vecinos[mitad-1] + vecinos[mitad]) / 2;
+    }
+
+    /* ¿Se puede confiar en la referencia para proponer un arreglo?
+       Con tres o más días vecinos, la mediana resiste un valor aislado.
+       Con exactamente dos, sirve solo si esos dos concuerdan entre sí:
+       entonces el raro es el del medio. Con uno solo no hay manera de
+       saber cuál de los dos está mal, y proponer un arreglo arriesgaría
+       echar a perder el valor bueno. */
+    var confiable = false;
+    if(vecinos.length >= 3) confiable = true;
+    else if(vecinos.length === 2) confiable = (vecinos[1] / vecinos[0]) <= 1.1;
+
+    var motivo = null, sugerido = 0;
+    if(referencia > 0){
+      var razon = v / referencia;
+      if(razon < 0.5 || razon > 2){
+        var propuesta = redondearUF(v * 1000);
+        /* La herramienta solo arregla automáticamente HACIA ARRIBA. El
+           defecto que repara —el punto de miles leído como decimal— hace
+           los valores mil veces más chicos, nunca más grandes. Proponer
+           una división sería reparar un defecto que no existe, y es
+           justamente lo que podría destruir un dato correcto rodeado de
+           vecinos mal leídos. Un valor demasiado grande solo se advierte. */
+        if(!confiable){
+          motivo = "pocosDatos";
+        }else if(Math.abs(v * 1000 / referencia - 1) < 0.05
+                 && propuesta >= UF_MINIMA_PLAUSIBLE
+                 && parseInt(f.slice(0,4), 10) >= UF_ANIO_MINIMO){
+          motivo = "miles";
+          sugerido = propuesta;
+        }else{
+          motivo = "salto";
+        }
+      }
+    }
+    if(motivo) hallazgos.push({fecha:f, valor:v, sugerido:sugerido, motivo:motivo, referencia:referencia});
+  });
+  return hallazgos;
+}
+
+/* La revisión por vecinos no puede ver un error que afecte a la serie
+   entera por igual, porque entonces todos los días se confirman unos a
+   otros. Para ese caso se mira solo el dato más reciente: la UF de hoy
+   está en las decenas de miles de pesos, de modo que un valor más
+   reciente por debajo de mil pesos delata que la serie completa quedó
+   en otra escala. Es una sola comparación sobre el presente, no un
+   supuesto sobre los valores históricos, y solo advierte. */
+function escalaSerieUFSospechosa(){
+  var fechas = Object.keys(estado.uf).sort();
+  if(!fechas.length) return null;
+  var ultima = fechas[fechas.length - 1];
+  var v = estado.uf[ultima];
+  if(!(v > 0) || v >= 1000) return null;
+  /* El razonamiento vale solo para fechas modernas: en los años setenta
+     la UF sí valía pocas decenas de pesos, y una serie histórica que
+     termine ahí no tiene nada de raro. El corte en el año 2000 y el piso
+     de mil pesos no son cifras normativas: son márgenes prudentes,
+     elegidos muy por debajo de cualquier valor del período, y solo
+     sirven para advertir; la herramienta nunca cambia un dato por esto. */
+  if(parseInt(ultima.slice(0,4), 10) < 2000) return null;
+  return {fecha:ultima, valor:v, sugerido:redondearUF(v * 1000)};
+}
+
+/* La UF se publica con dos decimales. Multiplicar o dividir por mil en
+   coma flotante deja arrastre (32,48 × 1000 = 32479,999999999996), así
+   que todo valor propuesto se redondea antes de ofrecerlo. */
+function redondearUF(n){ return Math.round(n * 100) / 100; }
+
+/* Índice rápido por fecha, para marcar los casos afectados. */
+function fechasUFSospechosas(){
+  var set = {};
+  revisarSerieUF().forEach(function(h){ set[h.fecha] = h; });
+  return set;
+}
+
+function textoHallazgoUF(h){
+  if(h.motivo === "miles")
+    return "Se leyó el punto de miles como punto decimal: dice <b>" + fmtUFExacto(h.valor) +
+           "</b> y por los días vecinos debería decir <b>" + fmtUF(h.sugerido) + "</b>. " +
+           "Un valor solo cae en este error cuando viene sin centavos, de modo que multiplicarlo por mil lo devuelve completo.";
+  if(h.motivo === "pocosDatos")
+    return "Este valor y los días cargados alrededor no se parecen entre sí, pero hay muy pocos días en la serie " +
+           "para saber cuál de ellos es el equivocado. Complete la serie desde la CMF o el SII, o corrija el día a mano.";
+  return "El valor se aparta de los días vecinos de la serie, que rondan los <b>" + fmtUF(h.referencia) +
+         "</b>. La herramienta no propone un arreglo porque no puede deducir cuál es el valor correcto: " +
+         "verifique esa fecha en la tabla del SII y corríjala a mano.";
+}
+
+/* Aplica la corrección propuesta para una fecha, o para todas las que
+   tengan una propuesta. Queda registrada para poder deshacerla. */
+function corregirUFSospechosa(fecha){
+  var hallazgos = revisarSerieUF().filter(function(h){
+    return h.sugerido > 0 && (!fecha || h.fecha === fecha);
+  });
+  if(!hallazgos.length) return;
+  var previo = JSON.parse(JSON.stringify(estado.uf));
+  registrarCambio(fecha ? "UF del " + fechaLegible(fecha) : "corrección de " + hallazgos.length + " valores de UF",
+    function(){ estado.uf = previo; });
+  hallazgos.forEach(function(h){ estado.uf[h.fecha] = h.sugerido; });
+  estado.ufFuente = (estado.ufFuente || "serie cargada") + " · con corrección manual del separador de miles";
+  recalcular(); guardarLocal(); render();
+  var detalle = hallazgos.map(function(h){
+    return fechaLegible(h.fecha) + ": " + fmtUFExacto(h.valor) + " → " + fmtUF(h.sugerido);
+  }).join(" · ");
+  avisoUF("Se " + (hallazgos.length === 1 ? "corrigió <b>1 valor</b>" : "corrigieron <b>" + fmt(hallazgos.length) + " valores</b>") +
+    ", multiplicando por mil en todos los casos: " + escapar(detalle) + ". " +
+    "Contraste " + (hallazgos.length === 1 ? "esa fecha" : "esas fechas") + " con la tabla del SII antes de licitar. " +
+    "Puede deshacer el cambio con el botón Deshacer.", "");
+}
+
+/* Resta días a una clave "AAAA-MM-DD" sin pasar por la hora local: con
+   el cambio de hora, restar 86.400.000 milisegundos se salta un día
+   entero y la UF de esa fecha nunca se consulta. */
+function claveMenosDias(clave, dias){
+  var t = clave.split("-");
+  var d = new Date(Date.UTC(+t[0], +t[1]-1, +t[2]));
+  d.setUTCDate(d.getUTCDate() - dias);
+  return d.getUTCFullYear() + "-" + ("0"+(d.getUTCMonth()+1)).slice(-2) + "-" + ("0"+d.getUTCDate()).slice(-2);
+}
+
 function ufDelDia(clave){
   if(!clave) return 0;
   if(estado.uf[clave]) return estado.uf[clave];
-  var d = aFecha(clave);
-  if(!d) return 0;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(clave)) return 0;
   for(var i=1;i<=15;i++){
-    var k = claveFecha(new Date(d.getTime() - i*86400000));
+    var k = claveMenosDias(clave, i);
     if(estado.uf[k]) return estado.uf[k];
   }
   return 0;
@@ -727,6 +1040,10 @@ function calcularCaso(c){
   var valorizacion = Math.round(superficie + acceso + etapa + publicacion + costoFijo + inscripcion);
   var esConvenio = normalizar(c.fuente).indexOf("CONVENIO") > -1;
   var esSectorial = normalizar(c.fuente).indexOf("SECTORIAL") > -1;
+  /* Un saldo negativo no existe: se neutraliza para que no contamine el
+     reparto por fuente, y queda marcado para que alguien lo corrija. */
+  c.saldoNegativo = (c.saldoSigfe < 0);
+  if(c.saldoNegativo) c.saldoSigfe = 0;
   var saldo = c.saldoSigfe;
   c.sinAporteTercero = (esConvenio || esSectorial);
 
@@ -820,6 +1137,9 @@ function marcarDuplicados(){
 }
 
 function recalcular(){
+  /* Se revisa la serie una sola vez y no caso a caso: la auditoría
+     recorre todas las fechas y sería costosa repetirla por expediente. */
+  estado.ufDudosas = fechasUFSospechosas();
   marcarDuplicados();
   estado.casos.forEach(calcularCaso);
 }
@@ -2612,6 +2932,7 @@ PANELES.uf = function(c){
           (estado.ufActualizada ? ", el " + fechaLegible(estado.ufActualizada.slice(0,10)) : "") + "." : "") + "</div>" +
       controlesUFHTML(true) +
     "</div>" +
+    tarjetaRevisionUF() +
     '<div class="card"><h3>UF aplicada a los casos cargados</h3>' +
       '<div class="card-sub">Una fila por fecha de ingreso. Al corregir un valor se recalculan la etapa técnica y todos los montos de esos casos.</div>' +
       (fechas.length ? tablaHTML(["Fecha de ingreso","UF del día","Casos","Etapa técnica por caso","Origen del dato"], filas)
@@ -2632,6 +2953,76 @@ PANELES.uf = function(c){
   });
   conectarControlesUF();
 };
+
+/* Tarjeta que muestra los días de la serie cuyo valor no calza con sus
+   vecinos, con el arreglo propuesto para cada uno. */
+/* Aviso de lote sobre la columna de fechas. No mira caso a caso sino el
+   conjunto: una inversión de día y mes se nota en el reparto de los días
+   del mes, no en una fecha aislada. */
+function avisoFechasHTML(){
+  var r = revisarFechasIngreso();
+  if(!r.implausibles.length && !r.sospechaMesDia) return "";
+  var h = '<div class="note-card alerta">';
+  if(r.implausibles.length){
+    var futuras = r.implausibles.filter(function(x){ return x.motivo === "futura"; }).length;
+    var viejas = r.implausibles.length - futuras;
+    h += "<b>" + fmt(r.implausibles.length) +
+      (r.implausibles.length === 1 ? " expediente tiene una fecha de ingreso imposible" : " expedientes tienen fechas de ingreso imposibles") + ".</b> " +
+      (futuras ? fmt(futuras) + (futuras === 1 ? " está en el futuro" : " están en el futuro") + ". " : "") +
+      (viejas ? fmt(viejas) + (viejas === 1 ? " es anterior" : " son anteriores") + " a 1979, año del DL N° 2.695. " : "") +
+      "Como la fecha de ingreso determina qué UF se aplica, esos montos no tienen respaldo. ";
+  }
+  if(r.sospechaMesDia){
+    h += "<b>La columna de fechas podría venir en formato mes/día.</b> " +
+      "En los " + fmt(r.total) + " expedientes cargados ningún día del mes pasa del " + r.maxDia +
+      ", lo que por azar es prácticamente imposible. Si el archivo de origen escribe las fechas a la estadounidense, " +
+      "todos los expedientes quedaron con el mes y el día invertidos, y por lo tanto con la UF equivocada. " +
+      "Revise una fecha conocida en el archivo antes de licitar. ";
+  }
+  h += "Los casos afectados aparecen más abajo con la alerta <b>Fecha de ingreso imposible</b>.</div>";
+  return h;
+}
+
+function tarjetaRevisionUF(){
+  var hallazgos = revisarSerieUF();
+  var escala = escalaSerieUFSospechosa();
+
+  var avisoEscala = escala
+    ? '<div class="aviso-escala"><b>La serie completa parece estar en otra escala.</b> ' +
+      "El dato más reciente, del " + fechaLegible(escala.fecha) + ", dice <b>" + fmtUFExacto(escala.valor) +
+      "</b>, y la UF de los últimos años está en las decenas de miles de pesos. " +
+      "Lo más probable es que al cargarla se haya perdido el separador de miles en todos los días a la vez. " +
+      "Como todos los valores están igual de desplazados, la comparación entre días vecinos no lo detecta. " +
+      "Vuelva a cargar la serie desde la CMF o pegue la tabla del SII antes de calcular.</div>"
+    : "";
+
+  if(!hallazgos.length){
+    return '<div class="card"><h3>Revisión de la serie</h3>' +
+      '<div class="card-sub">Cada día de la serie se compara con los días vecinos. ' +
+      (escala ? "Ningún día se aparta de los demás, pero hay un problema de escala." : "Ninguno se aparta de lo esperable, de modo que no hay valores sospechosos.") +
+      "</div>" + avisoEscala + "</div>";
+  }
+  var conArreglo = hallazgos.filter(function(h){ return h.sugerido > 0; }).length;
+  var filas = hallazgos.map(function(h){
+    return "<td>" + fechaLegible(h.fecha) + "</td>" +
+      "<td class='num'>" + fmtUFExacto(h.valor) + "</td>" +
+      "<td>" + textoHallazgoUF(h) + "</td>" +
+      "<td>" + (h.sugerido > 0
+        ? '<button class="btn-mini" data-corregir-uf="' + h.fecha + '">Corregir a ' + fmtUF(h.sugerido) + "</button>"
+        : "revisar a mano") + "</td>";
+  });
+  return '<div class="card"><h3>Revisión de la serie · ' + fmt(hallazgos.length) +
+      (hallazgos.length === 1 ? " día sospechoso" : " días sospechosos") + "</h3>" +
+    '<div class="card-sub"><b>Estos valores no calzan con los días vecinos de la serie.</b> ' +
+      "La causa más habitual es que el separador de miles se haya leído como decimal, lo que divide el monto por mil. " +
+      "Los casos con fecha de ingreso en estos días quedan marcados en <b>C · Alertas de financiamiento</b> y no deberían licitarse hasta corregirlos.</div>" +
+    avisoEscala +
+    (conArreglo > 1
+      ? '<div class="fila"><button class="btn-download" id="btnCorregirUFTodas">Corregir los ' + fmt(conArreglo) + " valores con arreglo propuesto</button></div>"
+      : "") +
+    tablaHTML(["Fecha", "Valor en la serie", "Qué se detectó", "Arreglo"], filas) +
+    "</div>";
+}
 
 /* Controles de la serie UF: se usan en la sección B y en la J.
    En la sección B va la versión corta; en la J, la completa, con las
@@ -2737,6 +3128,12 @@ function conectarControlesUF(){
 
   var btnPegar = document.getElementById("btnUFPegar");
   if(btnPegar) btnPegar.addEventListener("click", pegarSerieUF);
+
+  var btnTodas = document.getElementById("btnCorregirUFTodas");
+  if(btnTodas) btnTodas.addEventListener("click", function(){ corregirUFSospechosa(null); });
+  Array.prototype.forEach.call(document.querySelectorAll("button[data-corregir-uf]"), function(b){
+    b.addEventListener("click", function(){ corregirUFSospechosa(b.getAttribute("data-corregir-uf")); });
+  });
 
   /* El enlace al SII apunta al año elegido. */
   var selAnio = document.getElementById("ufPegadoAnio"), enlace = document.getElementById("enlaceSII");
@@ -2886,24 +3283,30 @@ function parSerieUF(obj){
 
 /* Normaliza fechas en los formatos que usan los distintos servicios:
    aaaa-mm-dd, dd-mm-aaaa y aaaa-mm-ddTHH:MM. */
+/* Acepta aaaa-m-d, d-m-aaaa y d/m/aaaa, con o sin cero delante, y
+   descarta fechas que no existen (31 de abril, 30 de febrero). */
 function fechaISODeTexto(t){
-  var s = String(t).trim();
-  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if(m) return m[1] + "-" + m[2] + "-" + m[3];
-  m = s.match(/^(\d{2})-(\d{2})-(\d{4})/);
-  if(m) return m[3] + "-" + m[2] + "-" + m[1];
-  m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-  if(m) return m[3] + "-" + m[2] + "-" + m[1];
-  return null;
+  var s = String(t).trim(), a, me, d, m;
+  if((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/))){
+    a = m[1]; me = m[2]; d = m[3];
+  }else if((m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})(?!\d)/))){
+    d = m[1]; me = m[2]; a = m[3];
+  }else return null;
+
+  var ai = parseInt(a,10), mi = parseInt(me,10), di = parseInt(d,10);
+  if(mi < 1 || mi > 12 || di < 1 || di > 31) return null;
+  var prueba = new Date(Date.UTC(ai, mi-1, di));
+  if(prueba.getUTCFullYear() !== ai || prueba.getUTCMonth() !== mi-1 || prueba.getUTCDate() !== di) return null;
+  return ai + "-" + ("0"+mi).slice(-2) + "-" + ("0"+di).slice(-2);
 }
 
 /* El valor puede llegar como número, como "39500.25" o como "39.500,25". */
+/* El valor de la UF sigue la misma regla que el resto de los montos.
+   Los servicios lo entregan como "41.446,78" (CMF y SII) o como
+   "41446.78" (Banco Central), y a veces sin decimales: "32.475". */
 function valorUFDeTexto(v){
   if(typeof v === "number") return isFinite(v) ? v : 0;
-  var s = String(v).replace(/\s/g,"");
-  if(s.indexOf(",") > -1) s = s.replace(/\./g,"").replace(",",".");
-  var n = parseFloat(s);
-  return isNaN(n) ? 0 : n;
+  return aNumero(v);
 }
 
 function aniosNecesarios(){
@@ -2915,16 +3318,19 @@ function aniosNecesarios(){
 
 /* Incorpora pares [fecha, valor] a la serie y devuelve el recuento. */
 function incorporarSerieUF(pares){
-  var nuevos = 0, corregidos = 0;
+  var nuevos = 0, corregidos = 0, descartados = 0;
   pares.forEach(function(par){
     var clave = fechaISODeTexto(par[0]);
     var valor = valorUFDeTexto(par[1]);
-    if(!clave || !valor) return;
+    /* La UF es un número positivo y finito. Un infinito o un negativo
+       llegaría hasta el monto del expediente, así que no entra a la
+       serie: se cuenta y se informa en vez de guardarse. */
+    if(!clave || !isFinite(valor) || !(valor > 0)){ descartados++; return; }
     if(estado.uf[clave] === undefined) nuevos++;
     else if(Math.abs(estado.uf[clave] - valor) > 0.001) corregidos++;
     estado.uf[clave] = valor;
   });
-  return {nuevos:nuevos, corregidos:corregidos};
+  return {nuevos:nuevos, corregidos:corregidos, descartados:descartados};
 }
 
 /* Consulta los años pedidos a UNA fuente. Resuelve siempre: informa
@@ -3075,8 +3481,17 @@ function interpretarPegadoUF(texto, anio){
 
     var celdas;
     if(linea.indexOf("\t") > -1){
-      /* Con tabulaciones las columnas vacías se conservan. */
-      celdas = linea.split("\t").slice(1).map(function(x){ return x.trim(); });
+      /* Con tabulaciones las columnas vacías se conservan. Se descarta
+         todo hasta la celda que contiene el día, inclusive: si la fila
+         empieza con un tabulador, cortar a ciegas la primera celda
+         dejaría el día entre los valores y correría todos los meses. */
+      var crudas = linea.split("\t").map(function(x){ return x.trim(); });
+      var k = -1;
+      for(var q = 0; q < crudas.length; q++){
+        if(/^\d{1,2}$/.test(crudas[q])){ k = q; break; }
+      }
+      if(k === -1){ dudosas.push(dia); return; }
+      celdas = crudas.slice(k + 1);
     }else{
       celdas = linea.slice(md[0].length).trim().split(/\s{1,}/).map(function(x){ return x.trim(); });
     }
@@ -3097,6 +3512,9 @@ function interpretarPegadoUF(texto, anio){
     if(linea.indexOf("\t") === -1 && valores.length !== meses.length){
       dudosas.push(dia); return;
     }
+    /* Con tabulaciones, más valores que meses significa que la fila no
+       calza con la cabecera leída: tampoco se usa. */
+    if(valores.length > meses.length){ dudosas.push(dia); return; }
 
     filasTabla++;
     valores.forEach(function(v, idx){
@@ -3131,6 +3549,7 @@ function pegarSerieUF(){
   var previo = JSON.parse(JSON.stringify(estado.uf));
   registrarCambio("serie UF pegada desde el SII (" + anio + ")", function(){ estado.uf = previo; });
   var r = incorporarSerieUF(res.pares);
+  var leidos = res.pares.length - (r.descartados || 0);
   estado.ufFuente = "SII · Servicio de Impuestos Internos (pegada a mano, " + anio + ")";
   estado.ufActualizada = new Date().toISOString();
   recalcular(); guardarLocal(); render();
@@ -3142,9 +3561,10 @@ function pegarSerieUF(){
   var nombres = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
   var listaMeses = Object.keys(mesesVistos).sort().map(function(m){ return nombres[parseInt(m,10)-1]; });
 
-  avisoUF("Serie de <b>" + anio + "</b> incorporada desde el SII: <b>" + fmt(res.pares.length) + "</b> días leídos · <b>" +
+  avisoUF("Serie de <b>" + anio + "</b> incorporada desde el SII: <b>" + fmt(leidos) + "</b> días leídos · <b>" +
           fmt(r.nuevos) + "</b> nuevos y <b>" + fmt(r.corregidos) + "</b> corregidos. " +
           "Meses incorporados: <b>" + listaMeses.join(", ") + "</b>." +
+          (r.descartados ? " Se descartaron <b>" + fmt(r.descartados) + "</b> valores que no eran números válidos." : "") +
           (listaMeses.length < 12 ? " Si necesita el resto del año, pegue también el otro bloque de la tabla." : "") +
           (res.dudosas.length
             ? " <b>No se usaron los días " + res.dudosas.join(", ") + "</b>: traían menos valores que meses y no se podía saber a qué mes correspondía cada uno. " +
@@ -3641,6 +4061,8 @@ var TIPOS_ALERTA = [
    detalle:"Es la observación original de la planilla. El saldo registrado en SIGFE supera el costo a pagar del expediente: revise la conciliación antes de imputar."},
   {id:"pago_insuficiente", aceptable:false, nivel:"alta", titulo:"Pago insuficiente frente a la licitación",
    detalle:"El saldo SIGFE supera el costo a pagar registrado y, además, ese pago no alcanza a cubrir el valor unitario que se licitará. Concilie el expediente antes de lanzar el proceso: revise si el pago quedó mal registrado, si falta imputar parte del saldo, o si la diferencia debe financiarse con el subtítulo 22 o un convenio."},
+  {id:"saldo_negativo", aceptable:false, nivel:"alta", titulo:"Saldo SIGFE negativo",
+   detalle:"El saldo SIGFE de este caso viene con signo negativo, lo que no puede ser. Se trató como cero para no arrastrar el error al reparto por fuente, pero el dato de origen está mal: corríjalo antes de licitar."},
   {id:"sin_saldo", aceptable:false, nivel:"media", titulo:"Sin saldo SIGFE informado",
    detalle:"El caso se está imputando íntegramente al subtítulo 22 o al Fondo del artículo 41. Solicite el saldo al analista de Programación y Control antes de cerrar el cálculo."},
   {id:"acceso_no_registrado", aceptable:true, nivel:"media", titulo:"Factor de acceso no aplicado",
@@ -3651,6 +4073,8 @@ var TIPOS_ALERTA = [
    detalle:"El expediente se financia por convenio pero la lista no indica a cuál pertenece, de modo que su monto no puede separarse por convenio. Agregue la columna con el nombre del convenio o complételo en el detalle."},
   {id:"folio_duplicado", aceptable:false, nivel:"alta", titulo:"Folio repetido en la planilla",
    detalle:"El mismo folio aparece más de una vez en la lista de casos a licitar, de modo que su monto se está contando dos veces. Elimine la fila sobrante del archivo y vuelva a cargarlo, o corrija el folio si se trata de expedientes distintos."},
+  {id:"rut_dv_invalido", aceptable:true, nivel:"media", titulo:"El dígito verificador del RUT no calza",
+   detalle:"El dígito verificador no corresponde al cuerpo del RUT según el módulo 11, de modo que el RUT está mal digitado en alguna parte. Ese dato va al archivo exportado y de ahí al acto administrativo: corríjalo aquí o en el panel de origen. Si el solicitante es una persona jurídica extranjera u otro caso sin RUT chileno, deje el visto bueno."},
   {id:"rut_repetido", aceptable:true, nivel:"media", titulo:"RUT repetido en la planilla",
    detalle:"El mismo RUT aparece en más de un expediente de esta licitación. Puede ser legítimo —un solicitante con varias solicitudes—, pero conviene verificar que no se trate de una carga duplicada."},
   {id:"sin_fuente", aceptable:false, nivel:"alta", titulo:"Sin fuente de financiamiento",
@@ -3659,8 +4083,14 @@ var TIPOS_ALERTA = [
    detalle:"El valor declarado para el ítem de costo fijo supera las 4,44 UF que fija el resuelvo 3° para esa macroetapa, convertidas con la UF del día de ingreso del expediente. Revise el monto o el ítem imputado antes de licitar."},
   {id:"comuna_otra_region", aceptable:true, nivel:"alta", titulo:"Comuna de otra región",
    detalle:"La comuna del expediente no pertenece a la región seleccionada, por lo que se está aplicando una etapa técnica que no le corresponde. Corrija la comuna si fue un error de registro, separe estos casos en un cálculo propio de su región o elimínelos de esta licitación con el botón Eliminar de la última columna."},
+  {id:"fecha_implausible", aceptable:false, nivel:"alta", titulo:"Fecha de ingreso imposible",
+   detalle:"La fecha de ingreso es futura o anterior a 1979, año del DL N° 2.695. Como la fecha determina qué UF se aplica, el monto de este caso no tiene respaldo. Suele significar que la columna de fechas se leyó con el día y el mes invertidos: revise el archivo de origen y corrija la fecha antes de licitar."},
+  {id:"uf_aproximada", aceptable:true, nivel:"media", titulo:"UF tomada de un día anterior",
+   detalle:"No hay UF para la fecha exacta de ingreso, así que se usó la del día anterior más cercano de la serie. El monto queda calculado con la UF de otra fecha. Complete la serie en la sección J para que el caso use el valor que le corresponde, o deje el visto bueno si la sustitución es aceptable."},
   {id:"sin_uf", aceptable:false, nivel:"alta", titulo:"Sin UF para la fecha de ingreso",
    detalle:"La etapa técnica quedó en cero y el caso está subvalorado. Complete la serie en la sección J."},
+  {id:"uf_sospechosa", aceptable:false, nivel:"alta", titulo:"La UF de la fecha de ingreso parece mal leída",
+   detalle:"El valor de la UF de ese día se aparta de los días vecinos de la serie. Suele ser el separador de miles leído como decimal, lo que divide el monto por mil. Revíselo y corríjalo en la sección J antes de licitar: mientras no se corrija, la valorización de este caso está mal."},
   {id:"valor_sobre_monto_caso", aceptable:true, nivel:"media", titulo:"Valorización mayor que el monto del caso",
    detalle:"El valor unitario calculado supera el monto total registrado para el caso en el panel. Esa diferencia no tiene respaldo y debe imputarse: elija abajo si va al subtítulo 22 / Fondo 41, a convenio, o repartida entre ambos."}
 ];
@@ -3675,8 +4105,16 @@ function alertasCaso(c){
     else if(saldoSobrePago) a.push("sigfe_mayor_pago");
     if(c.saldoSigfe === 0) a.push("sin_saldo");
   }
+  /* La UF de la fecha de ingreso se contrasta con los días vecinos de
+     la serie: un valor mal leído divide la valorización por mil. */
+  if(c.fecha && estado.ufDudosas && estado.ufDudosas[c.fecha]) a.push("uf_sospechosa");
+  if(fechaImplausible(c.fecha)) a.push("fecha_implausible");
+  /* La UF se tomó de otro día: el monto no corresponde a la fecha del expediente. */
+  if(c.ufDia > 0 && c.fecha && estado.uf[c.fecha] === undefined) a.push("uf_aproximada");
+  if(c.saldoNegativo) a.push("saldo_negativo");
   if(c.folioRepetido) a.push("folio_duplicado");
   if(c.rutRepetido) a.push("rut_repetido");
+  if(rutDVIncorrecto(c.rut, c.dv)) a.push("rut_dv_invalido");
   if(!c.fuente) a.push("sin_fuente");
   if(normalizar(c.fuente).indexOf("CONVENIO") > -1 && !String(c.convenioNombre || "").trim()) a.push("convenio_sin_nombre");
   if(normalizar(c.fuente).indexOf("MIXTO") > -1 && c.valorizacion > 0 && c.saldoSigfe >= c.valorizacion) a.push("mixto_cubierto");
@@ -3766,6 +4204,7 @@ PANELES.alertas = function(c){
   if(!ids.length){
     c.innerHTML = encabezadoPanel("C · Cálculo","Alertas de financiamiento",
       "Revisión de las condiciones que pueden alterar la imputación de recursos antes de licitar.") +
+      avisoFechasHTML() +
       (estado.foliosSinPanel.length
         ? '<div class="note-card alerta"><b>' + fmt(estado.foliosSinPanel.length) +
           " folios de la lista no están en el panel y no forman parte de este cálculo.</b> Resuélvalos en la sección B antes de licitar.</div>"
@@ -3834,6 +4273,7 @@ PANELES.alertas = function(c){
   c.innerHTML =
     encabezadoPanel("C · Cálculo", "Alertas de financiamiento",
       "La planilla original marcaba los casos con saldo SIGFE mayor al valor pagado. Aquí esa revisión se amplía a todas las situaciones que alteran la imputación de recursos.") +
+    avisoFechasHTML() +
     avisoPendientes +
     avisoDuplicados +
     '<div class="kpi-row">' +
@@ -4692,10 +5132,58 @@ function construirLibro(hojas){
 }
 
 
+/* Recuenta por un camino propio, sin usar totales(), y compara. Es el
+   principio de la partida doble aplicado al software: si las dos cuentas
+   coinciden, el error tendría que estar en ambos lados a la vez; si no
+   coinciden, hay un defecto en el programa y no se debe exportar nada.
+   Comprueba además, caso a caso, que los aportes por fuente sumen la
+   valorización, que es la igualdad de la que depende toda la planilla. */
+function verificarAritmetica(lista, t){
+  var problemas = [];
+  var sv = 0, st = 0, sf = 0, sc = 0;
+  lista.forEach(function(c, i){
+    var v = Math.round(c.valorizacion || 0);
+    var a = Math.round(c.tercero || 0) + Math.round(c.f41 || 0) + Math.round(c.convenio || 0);
+    if(a !== v){
+      problemas.push("El caso " + (c.folio || "N° " + (i+1)) + " reparte " + fmtCLP(a) +
+        " entre las fuentes, pero su valorización es " + fmtCLP(v) + ".");
+    }
+    [["valorización", c.valorizacion], ["aporte de terceros", c.tercero],
+     ["aporte 22/Fondo 41", c.f41], ["aporte convenio", c.convenio]].forEach(function(par){
+      if(typeof par[1] !== "number" || !isFinite(par[1])) problemas.push("El caso " + (c.folio || "N° " + (i+1)) + " tiene un " + par[0] + " que no es un número.");
+      else if(Math.abs(par[1] - Math.round(par[1])) > 0.0001)
+        problemas.push("El caso " + (c.folio || "N° " + (i+1)) + " tiene un " + par[0] + " con decimales: " + par[1] + ".");
+    });
+    sv += v; st += Math.round(c.tercero || 0); sf += Math.round(c.f41 || 0); sc += Math.round(c.convenio || 0);
+  });
+
+  if(sv !== Math.round(t.valorizacion)) problemas.push("El total de la valorización no cuadra: el recuento da " + fmtCLP(sv) + " y la pantalla muestra " + fmtCLP(Math.round(t.valorizacion)) + ".");
+  if(st !== Math.round(t.tercero))      problemas.push("El total del aporte de terceros no cuadra: " + fmtCLP(st) + " contra " + fmtCLP(Math.round(t.tercero)) + ".");
+  if(sf !== Math.round(t.f41))          problemas.push("El total del subtítulo 22 / Fondo 41 no cuadra: " + fmtCLP(sf) + " contra " + fmtCLP(Math.round(t.f41)) + ".");
+  if(sc !== Math.round(t.convenio))     problemas.push("El total de convenios no cuadra: " + fmtCLP(sc) + " contra " + fmtCLP(Math.round(t.convenio)) + ".");
+  if(st + sf + sc !== sv)               problemas.push("La suma de las tres fuentes (" + fmtCLP(st+sf+sc) + ") no coincide con la valorización total (" + fmtCLP(sv) + ").");
+  if(lista.length !== t.casos)          problemas.push("El recuento de casos no coincide: " + lista.length + " contra " + t.casos + ".");
+
+  return problemas;
+}
+
 function exportarExcel(){
   var lista = casosFiltrados();
   if(!lista.length){ alert("No hay casos que exportar con los filtros aplicados."); return; }
   var t = totales(lista);
+
+  /* Antes de escribir nada, las cuentas se rehacen por separado. */
+  var problemas = verificarAritmetica(lista, t);
+  if(problemas.length){
+    alert("No se generó el archivo.\n\n" +
+      "La verificación aritmética previa a la exportación encontró " +
+      (problemas.length === 1 ? "un problema" : problemas.length + " problemas") +
+      " en el cálculo:\n\n• " + problemas.slice(0, 8).join("\n• ") +
+      (problemas.length > 8 ? "\n• … y " + (problemas.length - 8) + " más." : "") +
+      "\n\nEsto indica un defecto del programa, no de sus datos. " +
+      "No exporte ni licite con estas cifras: informe lo anterior a quien mantiene la herramienta.");
+    return;
+  }
   var r = RES700[estado.region];
   var porFuente = agrupar(lista, function(x){ return x.fuente || "(sin fuente)"; });
   var porComuna = agrupar(lista, function(x){ return x.comuna || "(sin comuna)"; });
