@@ -1,9 +1,6 @@
-Gestor de Estadística DCPR — versión para GitHub Pages
+Gestor de Estadística DCPR — versión para GitHub (sin búsqueda). Corte: noviembre 2026.
 
-Contenido:
-- index.html: la página (liviana).
-- datos/datos.bin: datos agregados de los paneles 2018–2026 y del universo SISTRED (comprimidos).
-
-Suba ambos manteniendo la carpeta «datos» junto a index.html.
-Esta versión no incluye nombres de representantes, direcciones ni números de expediente.
-Sin Claude, el cuadro de texto libre usa el intérprete por palabras clave y los reportes guardados quedan en el navegador de cada persona.
+- index.html: la página.
+- datos/datos.bin: datos de los paneles 2018–2026 y de los casos SISTRED y MGT.
+Suba ambos manteniendo la carpeta «datos» junto a index.html. Para actualizar, reemplace los dos archivos.
+No incluye nombres de representantes, direcciones ni números de expediente.
